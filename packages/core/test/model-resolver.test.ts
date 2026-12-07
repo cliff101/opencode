@@ -782,6 +782,30 @@ describe("ModelResolver", () => {
     ),
   )
 
+  it.effect("sends no auth to a server connected without a key", () =>
+    withConfigEnv({}, () =>
+      Effect.gen(function* () {
+        const resolved = yield* ModelResolver.fromCatalogModel(
+          model("@opencode/ai/providers/openai-compatible", {
+            providerID: Provider.ID.make("lmstudio"),
+            settings: { baseURL: "http://127.0.0.1:1235/v1", provider: "lmstudio", apiKey: "" },
+            headers: {},
+            body: {},
+          }),
+          Credential.External.make({
+            type: "external",
+            methodID: Integration.MethodID.make("server"),
+            metadata: { baseURL: "http://127.0.0.1:1235" },
+          }),
+        )
+        const request = yield* sent(resolved)
+
+        expect(request.url).toBe("http://127.0.0.1:1235/v1/chat/completions")
+        expect(request.headers.authorization).toBeUndefined()
+      }),
+    ),
+  )
+
   it.effect("does not project API key metadata into settings or the request body", () =>
     Effect.gen(function* () {
       // V1 auth.json stored connect-form answers as API key metadata, and the legacy import preserves them there.

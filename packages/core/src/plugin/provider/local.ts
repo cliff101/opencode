@@ -1,10 +1,12 @@
 import { define } from "@opencode/plugin/effect/plugin"
 import type { Entry } from "@opencode/schema/config"
+import { Form } from "@opencode/schema/form"
 import { Duration, Effect, FiberHandle, FiberSet, Option, Schedule, type Schema, Semaphore, Stream } from "effect"
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
 import { Config } from "../../config.js"
 import { Environment } from "../../environment/index.js"
 import { Flag } from "../../flag.js"
+import { Integration } from "../../integration.js"
 import { Model } from "../../model.js"
 import type { PluginInternal } from "../internal.js"
 import { foldSettings } from "./configured.js"
@@ -27,6 +29,9 @@ export type LocalModel = {
 // Remote and tunnelled hosts can take several seconds to connect. Discovery runs in the background, so waiting
 // only delays when the models appear.
 const requestTimeout = "15 seconds"
+
+// Connects to a server that takes no key, keeping only the form's server URL.
+const serverMethod = Integration.MethodID.make("server")
 
 export type LocalDiscoveryClient = ReturnType<typeof createClient>
 
@@ -51,16 +56,51 @@ export function createLocalProviderPlugin<Discovered>(input: {
       id: input.id,
       effect: Effect.fn(function* (ctx) {
         if (input.flag && !(yield* Flag.enabled(input.flag))) return
-        const reasoning = yield* Flag.enabled("model_discovery")
+        const extended = yield* Flag.enabled("model_discovery")
         const http = HttpClient.filterStatusOk(yield* HttpClient.HttpClient)
         const config = yield* Config.Service
         const environment = yield* Effect.serviceOption(Environment.Service)
         const remote = Option.isSome(environment) && !environment.value.local
         const defaultOrigin = origin ?? (remote ? undefined : input.origin)
-        const source = { current: configured(yield* config.entries(), input.providerID, defaultOrigin, suffix) }
+        // A server URL saved with the connection wins over config, as its key does.
+        const resolve = Effect.fnUntraced(function* () {
+          const saved = extended
+            ? (yield* activeCredential(ctx, input.providerID)).credential?.metadata?.baseURL
+            : undefined
+          return configured(
+            yield* config.entries(),
+            input.providerID,
+            defaultOrigin,
+            suffix,
+            typeof saved === "string" && saved.trim() !== "" ? saved : undefined,
+          )
+        })
+        const source = { current: yield* resolve() }
         const loaded = { models: [] as readonly Discovered[], connected: false, hash: "[]", failing: false }
 
         yield* ctx.integration.transform((integrations) => {
+          if (extended) {
+            const server = (required: boolean) =>
+              Form.Fields.make([
+                {
+                  type: "string",
+                  key: "baseURL",
+                  title: "Server URL",
+                  description: required ? undefined : `Leave empty for ${input.origin}.`,
+                  placeholder: input.origin,
+                  required,
+                },
+              ])
+            integrations.update(input.providerID, (integration) => (integration.name = input.name))
+            integrations.method.update({
+              integrationID: input.providerID,
+              method: { type: "key", label: "API key", form: server(false) },
+            })
+            integrations.method.update({
+              integrationID: input.providerID,
+              method: { id: serverMethod, type: "external", label: "Server without an API key", form: server(true) },
+            })
+          }
           // A key connection lives on the integration (env keys only exist while it does), so keep it then.
           if (loaded.models.length === 0 || loaded.connected) return
           integrations.remove(input.providerID)
@@ -95,7 +135,7 @@ export function createLocalProviderPlugin<Discovered>(input: {
               }
               if (typeof spec.context === "number" && spec.context > 0) model.limit.context = spec.context
               // Named as OpenCode names reasoning variants elsewhere; each sends the server's own value.
-              if (reasoning)
+              if (extended)
                 model.variants = (spec.reasoning ?? []).map((value) => ({
                   id: Model.VariantID.make(value === "off" ? "none" : value === "on" ? "thinking" : value),
                   settings: { reasoningEffort: value },
@@ -179,9 +219,8 @@ export function createLocalProviderPlugin<Discovered>(input: {
         yield* syncPolling(true)
         // Event handlers start discovery without waiting on it, so a slow endpoint doesn't hold up the next event.
         const background = yield* FiberSet.make()
-        yield* ProviderRefresh.onSwitch(input.providerID, FiberSet.run(background, attempt))
         const reload = Effect.fn("LocalProviderPlugin.reload")(function* () {
-          const next = configured(yield* config.entries(), input.providerID, defaultOrigin, suffix)
+          const next = yield* resolve()
           if (
             next.baseURL === source.current.baseURL &&
             next.apiKey === source.current.apiKey &&
@@ -198,6 +237,11 @@ export function createLocalProviderPlugin<Discovered>(input: {
           if (source.current.endpoint) yield* FiberSet.run(background, attempt)
           yield* syncPolling(false)
         })
+        // A connection can change the server as well as the key.
+        yield* ProviderRefresh.onSwitch(
+          input.providerID,
+          reload().pipe(Effect.andThen(FiberSet.run(background, attempt))),
+        )
         yield* ctx.event
           .subscribe({ types: ["config.updated"] })
           .pipe(Stream.runForEach(reload), Effect.forkScoped({ startImmediately: true }))
@@ -240,17 +284,28 @@ function createClient(
   }
 }
 
-function configured(entries: readonly Entry[], providerID: string, origin: string | undefined, suffix: RegExp) {
+function configured(
+  entries: readonly Entry[],
+  providerID: string,
+  origin: string | undefined,
+  suffix: RegExp,
+  saved?: string,
+) {
   const settings = foldSettings(entries, providerID, undefined)
   const baseURL = (
-    typeof settings?.baseURL === "string"
-      ? settings.baseURL
-      : origin !== undefined
-        ? `${origin.replace(/\/+$/, "")}/v1`
-        : ""
+    saved !== undefined
+      ? // A saved URL may name the server alone, as its form's placeholder does.
+        suffix.test(saved.trim().replace(/\/+$/, ""))
+        ? saved.trim()
+        : `${saved.trim().replace(/\/+$/, "")}/v1`
+      : typeof settings?.baseURL === "string"
+        ? settings.baseURL
+        : origin !== undefined
+          ? `${origin.replace(/\/+$/, "")}/v1`
+          : ""
   ).replace(/\/+$/, "")
   const apiKey = typeof settings?.apiKey === "string" ? settings.apiKey : undefined
-  const explicit = typeof settings?.baseURL === "string"
+  const explicit = saved !== undefined || typeof settings?.baseURL === "string"
   if (!URL.canParse(baseURL)) return { baseURL, apiKey, explicit }
   const url = new URL(baseURL)
   if (url.protocol !== "http:" && url.protocol !== "https:") return { baseURL, apiKey, explicit }

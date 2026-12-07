@@ -580,6 +580,102 @@ describe("LMStudioPlugin", () => {
       (server) => Effect.promise(() => server.stop(true)),
     ),
   )
+
+  it.live("asks for a server URL when connecting while model_discovery is on", () =>
+    Effect.gen(function* () {
+      const integrations = yield* Integration.Service
+      const plugin = yield* Plugin.Service
+      // Nothing answers here, so the integration stays to be connected.
+      yield* make("http://127.0.0.1:9", "1 hour")
+        .effect(yield* PluginHost.make(plugin, "test"))
+        .pipe(Effect.provide(Flag.testLayer([], { overrides: "model_discovery" })))
+
+      const integration = yield* integrations.get(Integration.ID.make("lmstudio"))
+      expect(integration?.name).toBe("LM Studio")
+      expect(integration?.methods).toMatchObject([
+        {
+          type: "key",
+          label: "API key",
+          form: [{ type: "string", key: "baseURL", placeholder: "http://127.0.0.1:1234", required: false }],
+        },
+        {
+          id: "server",
+          type: "external",
+          form: [{ type: "string", key: "baseURL", placeholder: "http://127.0.0.1:1234", required: true }],
+        },
+      ])
+    }),
+  )
+
+  it.live("discovers from the server URL saved with a connection, with or without a key", () =>
+    Effect.acquireUseRelease(
+      Effect.sync(() => {
+        const requests: Array<{ authorization: string | null; path: string }> = []
+        const serve = (key: string) =>
+          Bun.serve({
+            port: 0,
+            fetch: (request) => {
+              requests.push({
+                authorization: request.headers.get("authorization"),
+                path: new URL(request.url).pathname,
+              })
+              return Response.json({
+                models: [{ type: "llm", key, display_name: key, loaded_instances: [], max_context_length: 8192 }],
+              })
+            },
+          })
+        return { requests, local: serve("local-model"), studio: serve("studio-model") }
+      }),
+      ({ requests, local, studio }) =>
+        Effect.gen(function* () {
+          const credentials = yield* Credential.Service
+          const providers = yield* Provider.Service
+          const modelState = yield* Model.Service
+          const providerID = Provider.ID.make("lmstudio")
+          const integrationID = Integration.ID.make("lmstudio")
+          const plugin = yield* Plugin.Service
+          yield* make(local.url.origin, "1 hour")
+            .effect(yield* PluginHost.make(plugin, "test"))
+            .pipe(Effect.provide(Flag.testLayer([], { overrides: "model_discovery" })))
+          yield* eventually(modelState.get(providerID, Model.ID.make("local-model")), (model) => model !== undefined)
+
+          // The form names the server alone; discovery and requests use its /v1.
+          const keyless = yield* credentials.create({
+            integrationID,
+            value: Credential.External.make({
+              type: "external",
+              methodID: Integration.MethodID.make("server"),
+              metadata: { baseURL: `${studio.url.origin}/` },
+            }),
+          })
+          yield* eventually(modelState.get(providerID, Model.ID.make("studio-model")), (model) => model !== undefined)
+          expect(yield* modelState.get(providerID, Model.ID.make("local-model"))).toBeUndefined()
+          expect((yield* providers.get(providerID))?.settings).toEqual({
+            baseURL: `${studio.url.origin}/v1`,
+            provider: "lmstudio",
+            apiKey: "",
+          })
+          expect((yield* providers.available()).map((provider) => provider.id)).toContain(providerID)
+          expect(requests.at(-1)).toEqual({ authorization: null, path: "/api/v1/models" })
+
+          yield* credentials.remove(keyless.id)
+          yield* eventually(modelState.get(providerID, Model.ID.make("local-model")), (model) => model !== undefined)
+
+          requests.splice(0)
+          yield* credentials.create({
+            integrationID,
+            value: Credential.Key.make({
+              type: "key",
+              key: "studio-key",
+              metadata: { baseURL: `${studio.url.origin}/v1` },
+            }),
+          })
+          yield* eventually(modelState.get(providerID, Model.ID.make("studio-model")), (model) => model !== undefined)
+          expect(requests).toContainEqual({ authorization: "Bearer studio-key", path: "/api/v1/models" })
+        }),
+      ({ local, studio }) => Effect.promise(() => Promise.all([local.stop(true), studio.stop(true)])),
+    ),
+  )
 })
 
 function configuration(baseURL: string, apiKey: string | null) {

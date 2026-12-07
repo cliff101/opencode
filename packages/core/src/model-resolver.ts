@@ -462,6 +462,9 @@ const nativeCredentialSettings = (model: RuntimeInfo, specifier: string, credent
   // The Azure plugin's request hooks replace this with an Entra ID token from the Azure CLI; it only gets the
   // request past the package's own credential check.
   if (model.providerID === Provider.ID.azure) return tokenSettings(specifier, "azure-cli")
+  // Any other external connection names a server that takes no key, such as a local server saved by its URL, so the
+  // package builds no auth as it does for a keyless host.
+  if (usesAPIKeyAuth(specifier) && !Provider.isAISDK(specifier)) return { apiKey: false }
   return {}
 }
 
