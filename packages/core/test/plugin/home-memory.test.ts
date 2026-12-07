@@ -7,6 +7,7 @@ import { ConfigPluginSource } from "@opencode/core/config/plugin/source"
 import { AppNodeBuilder } from "@opencode/core/effect/app-node-builder"
 import { Flag } from "@opencode/core/flag"
 import { Instance } from "@opencode/core/instance"
+import { InstructionDiscovery } from "@opencode/core/instruction-discovery"
 import { Location } from "@opencode/core/location"
 import { LocationServiceMap } from "@opencode/core/location-services"
 import { Plugin } from "@opencode/core/plugin"
@@ -23,6 +24,7 @@ import { tempGlobalLayer } from "../fixture/global"
 import { offlineModels } from "../fixture/models"
 import { tmpdirScoped } from "../fixture/tmpdir"
 import { testEffect } from "../lib/effect"
+import { eventually } from "../lib/eventually"
 import { makeLocationServiceMap } from "../fixture/location-service-map"
 
 const unexpected = (pkg: string) =>
@@ -95,6 +97,21 @@ const references = (directory: string) =>
     )
   })
 
+const instructions = (directory: string) =>
+  Effect.gen(function* () {
+    const locations = yield* LocationServiceMap.Service
+    return yield* Effect.gen(function* () {
+      const plugins = yield* Plugin.Service
+      yield* plugins.awaitActivation
+      const discovery = yield* InstructionDiscovery.Service
+      const files = yield* discovery.list()
+      return Array.isArray(files) ? files : []
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(locations.get(Location.Ref.make({ directory: AbsolutePath.make(directory) }))),
+    )
+  })
+
 describe("HomeMemoryPlugin", () => {
   it.live("gives sessions across projects the same personal workspace", () =>
     Effect.gen(function* () {
@@ -115,6 +132,31 @@ describe("HomeMemoryPlugin", () => {
       expect(folders.toSorted()).toEqual(["docs", "memory", "scripts"])
       const memoryFolders = yield* Effect.promise(() => fs.readdir(path.join(directory, "memory")))
       expect(memoryFolders).toContain("projects")
+    }).pipe(Effect.provideService(Flag.Overrides, undefined)),
+  )
+
+  it.live("loads memory/MEMORY.md into every session's instructions and follows its changes", () =>
+    Effect.gen(function* () {
+      const first = yield* tmpdirScoped()
+      const directory = (yield* references(first.path)).list.find((reference) => reference.name === "files")?.path ?? ""
+      const index = path.join(directory, "memory", "MEMORY.md")
+      expect(
+        (yield* references(first.path)).list.find((reference) => reference.name === "files")?.description,
+      ).toContain(index)
+      yield* Effect.promise(() => fs.writeFile(index, "- [Tests](tests.md) — run the suite with -x\n"))
+
+      const project = yield* tmpdirScoped()
+      expect((yield* instructions(project.path)).find((file) => file.path === index)?.content).toBe(
+        "- [Tests](tests.md) — run the suite with -x\n",
+      )
+
+      yield* Effect.promise(() => fs.writeFile(index, "- [Replies](replies.md) — answer in Chinese\n"))
+      // The watcher delivers the change in real time.
+      const updated = yield* eventually(
+        instructions(project.path).pipe(Effect.map((files) => files.find((file) => file.path === index)?.content)),
+        (content) => content?.includes("answer in Chinese") === true,
+      )
+      expect(updated).toBe("- [Replies](replies.md) — answer in Chinese\n")
     }).pipe(Effect.provideService(Flag.Overrides, undefined)),
   )
 

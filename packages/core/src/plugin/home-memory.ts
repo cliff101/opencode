@@ -6,10 +6,12 @@ import { SessionID } from "@opencode/schema/session-id"
 import type { SessionMessage } from "@opencode/schema/session-message"
 import { FSUtil } from "@opencode/util/fs-util"
 import { Global } from "@opencode/util/global"
-import { Clock, DateTime, Effect, Option, Schema, Semaphore } from "effect"
+import { Clock, DateTime, Effect, Option, Schema, Semaphore, Stream } from "effect"
 import path from "path"
 import { Environment } from "../environment/index.js"
+import { Watcher } from "../filesystem/watcher.js"
 import { Flag } from "../flag.js"
+import { InstructionDiscovery } from "../instruction-discovery.js"
 import { Reference } from "../reference.js"
 
 const STATE = "state/global"
@@ -33,8 +35,9 @@ const lockFor = (directory: string) => {
 
 const description = (directory: string, skills: string) =>
   [
-    "Your personal workspace for helping this user across all projects and sessions. It persists between conversations and nothing in it is loaded automatically, so look here before asking the user something they may have told you before, and before redoing work.",
+    "Your personal workspace for helping this user across all projects and sessions. It persists between conversations. Only memory/MEMORY.md is loaded into every session, so look here before asking the user something they may have told you before, and before redoing work.",
     `- ${path.join(directory, "memory")}: what you know about the user and want to remember: preferences, people, accounts, decisions, corrections they gave you. Notes that only apply to one project go in a folder per project, ${path.join(directory, "memory", "projects", "<name>")}, named after the project. Rules every contributor should follow belong in the project's own AGENTS.md instead.`,
+    `- ${path.join(directory, "memory", "MEMORY.md")}: a short index of the memory files, one line each saying what the file holds. Update it whenever you add, rename or remove a memory file.`,
     `- ${path.join(directory, "docs")}: documents you write or manage for the user.`,
     `- ${path.join(directory, "scripts")}: reusable scripts you build for recurring tasks.`,
     `- ${skills}: skills you write for the user's recurring workflows, one per ${path.join(skills, "<name>", "SKILL.md")} in the standard SKILL.md format. They load automatically as available skills across sessions.`,
@@ -51,7 +54,7 @@ Your personal workspace is ${directory}, with memory/ (including memory/projects
 
 1. Pick up anything worth remembering that isn't saved yet: preferences, facts about the user and the people and things in their life, decisions, corrections, recurring tasks. Put details that only apply to one project in memory/projects/<name>/, a folder named after the project; each conversation's directory tells you which project it came from. Skip one-off details and anything already saved.
 2. Update what changed and delete what's stale or wrong.
-3. Reorganize: merge duplicates, split files that grew too big, rename unclear files, keep the layout easy to grep.
+3. Reorganize: merge duplicates, split files that grew too big, rename unclear files, keep the layout easy to grep, and keep memory/MEMORY.md a short index of the memory files, one line each.
 4. Keep skills accurate and working: fix steps, paths and commands that changed, and turn recurring workflows into skills.
 
 Work only inside ${directory} and ${skills}. Finish with a short summary of what you added, changed and removed.
@@ -68,6 +71,8 @@ export const Plugin = define({
     if (Option.isSome(environment) && !environment.value.local) return
     const global = yield* Global.Service
     const fs = yield* FSUtil.Service
+    const discovery = yield* InstructionDiscovery.Service
+    const watcher = yield* Watcher.Service
     const directory = path.join(global.data, "files")
     const skills = path.join(global.config, "skills")
     const lock = lockFor(directory)
@@ -101,6 +106,26 @@ export const Plugin = define({
       )
     })
 
+    // The index loads with the instructions, like a global AGENTS.md, and reloads when it changes.
+    const index = path.join(directory, "memory", "MEMORY.md")
+    const memory: { index?: InstructionDiscovery.File } = {}
+    const load = fs.readFileStringSafe(index).pipe(
+      Effect.orElseSucceed(() => undefined),
+      Effect.map((content) => {
+        memory.index = content?.trim() ? new InstructionDiscovery.File({ path: index, content }) : undefined
+      }),
+    )
+    // Subscribe before the first read so a change in between still reloads.
+    const updates = yield* watcher.subscribe({ path: index, type: "file" })
+    yield* updates.pipe(
+      Stream.debounce("100 millis"),
+      Stream.runForEach(() => load.pipe(Effect.andThen(discovery.reload()))),
+      Effect.forkScoped({ startImmediately: true }),
+    )
+    yield* load
+    yield* discovery.transform((editor) => {
+      if (memory.index) editor.add(memory.index)
+    })
 
     // Locations unload when idle, so this runs at most daily while any local location is active.
     const tick = lock
