@@ -1123,7 +1123,13 @@ function toolGroupType(
   if (content.state.status === "error") {
     if ((content.name === "shell" || content.name === "execute") && shellExpanded) return undefined
 
-    if ((content.name === "edit" || content.name === "write" || content.name === "patch") && editExpanded)
+    if (
+      (content.name === "edit" ||
+        content.name === "write" ||
+        content.name === "patch" ||
+        content.name === "notebookedit") &&
+      editExpanded
+    )
       return undefined
 
     return "context"
@@ -1139,7 +1145,13 @@ function toolGroupType(
 
   if (currentContentDefaultOpen(content, shellExpanded, editExpanded) !== true) return "context"
 
-  if (content.name === "patch" || content.name === "edit" || content.name === "write") return "file"
+  if (
+    content.name === "patch" ||
+    content.name === "edit" ||
+    content.name === "write" ||
+    content.name === "notebookedit"
+  )
+    return "file"
 
   return undefined
 }

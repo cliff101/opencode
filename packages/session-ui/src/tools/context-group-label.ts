@@ -38,6 +38,7 @@ function toolTitle(tool: Summary["toolNames"][number], i18n: UiI18n) {
     case "execute":
       return i18n.t("ui.tool.execute")
     case "edit":
+    case "notebookedit":
       return i18n.t("ui.messagePart.title.edit")
     case "write":
       return i18n.t("ui.messagePart.title.write")

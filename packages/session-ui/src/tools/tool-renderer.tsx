@@ -1344,7 +1344,10 @@ export function scrollParent(element: HTMLElement): HTMLElement | undefined {
 }
 
 function isFileChangeTool(tool: SessionMessageAssistantTool) {
-  return tool.state.status !== "error" && (tool.name === "edit" || tool.name === "write" || tool.name === "patch")
+  return (
+    tool.state.status !== "error" &&
+    (tool.name === "edit" || tool.name === "write" || tool.name === "patch" || tool.name === "notebookedit")
+  )
 }
 
 export function samePatchFile(a: FileDiffInfo, b: FileDiffInfo) {
@@ -2785,6 +2788,12 @@ ToolRegistry.register({
       </div>
     )
   },
+})
+
+// A notebook edit reports the same file diff as edit, so it renders the same way.
+ToolRegistry.register({
+  name: "notebookedit",
+  render: ToolRegistry.render("edit") ?? GenericTool,
 })
 
 ToolRegistry.register({

@@ -116,6 +116,7 @@ const modes = new Map<string, FactMode>(
     edit: "edit",
     write: "edit",
     patch: "edit",
+    notebookedit: "edit",
     shell: "run",
     execute: "run",
   } satisfies Record<string, FactMode>),

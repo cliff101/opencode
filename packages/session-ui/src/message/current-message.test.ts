@@ -28,6 +28,8 @@ describe("current content default open", () => {
     expect(currentContentDefaultOpen(tool("write"), false, false)).toBe(false)
     expect(currentContentDefaultOpen(tool("patch"), false, false)).toBe(false)
     expect(currentContentDefaultOpen(tool("patch"), false, true)).toBe(true)
+    expect(currentContentDefaultOpen(tool("notebookedit"), false, true)).toBe(true)
+    expect(currentContentDefaultOpen(tool("notebookedit"), false, false)).toBe(false)
   })
 
   test("collapses errored tools regardless of disclosure preferences", () => {

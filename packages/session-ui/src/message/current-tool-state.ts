@@ -170,7 +170,7 @@ export function currentContentDefaultOpen(
 
   if (content.name === "patch") return editExpanded
 
-  if (content.name !== "edit" && content.name !== "write") return undefined
+  if (content.name !== "edit" && content.name !== "write" && content.name !== "notebookedit") return undefined
 
   if (!editExpanded) return false
   const files = currentToolMetadata(content).files
