@@ -37,6 +37,7 @@ export const registry = {
     "Stream remote desktop browser TCP traffic over one prewarmed, ticket-authenticated binary WebSocket per live browser attachment instead of per-chunk RPC.",
   rich_media:
     "In the TUI, show videos inline, in a fullscreen viewer and in picture-in-picture, and attach videos to prompts.",
+  notebook: "Show Jupyter notebooks (.ipynb) cell by cell in read, and edit their cells with the notebookedit tool.",
 } as const satisfies Record<string, string>
 export type Key = keyof typeof registry
 

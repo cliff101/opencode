@@ -14,6 +14,7 @@ import { AbsolutePath } from "../../schema.js"
 import { Skill } from "../../skill.js"
 import { ReadToolFileSystem } from "../read-filesystem.js"
 import { Environment } from "../../environment/index.js"
+import { NotebookTool } from "./notebook.js"
 
 export const name = "read"
 const LocationInput = Schema.Struct({
@@ -28,7 +29,7 @@ const LocationInput = Schema.Struct({
 export const Input = LocationInput
 type Missing = { input: string; requested: FileAccess.Target; context: FileAccess.Invocation }
 
-const description = (codemode: boolean) =>
+const description = (codemode: boolean, notebook = false) =>
   codemode
     ? [
         "Read a file or directory: text, images, and PDFs.",
@@ -40,6 +41,11 @@ const description = (codemode: boolean) =>
         "Read the contents of a file or directory. Supports text files, images, and PDFs.",
         "Each text line is prefixed by its 1-based line number as <line>: <content>. The prefix is for reference and is not part of the file content. Directory entries are returned one per line.",
         "Use offset and limit to read large files or directories in sections. Prefer one larger read over many small slices, and use grep to find specific content in large files.",
+        ...(notebook
+          ? [
+              "A whole Jupyter notebook (.ipynb) is shown cell by cell, each with its index, id, type, source and text outputs.",
+            ]
+          : []),
       ].join(" ")
 
 export const Plugin = {
@@ -61,7 +67,7 @@ export const Plugin = {
           options: flags.current().full_codemode.enabled
             ? { codemode: { pinned: true, description: description(true), idempotent: true } }
             : { codemode: false },
-          description: description(false),
+          description: description(false, flags.current().notebook.enabled),
           input: Input,
           output: ReadToolFileSystem.Output,
           execute: (input, context) => {
@@ -178,9 +184,20 @@ export const Plugin = {
                 // A script gets exact file text, so a line too large for a page fails its read instead.
                 if (page?.oversized && context.codemode)
                   return Effect.fail(new ToolFailure({ message: tooLarge(page.oversized, page.next) }))
+                // A notebook read whole shows its cells; a page of one, or a script's read, keeps the file's JSON.
+                const notebook =
+                  flags.current().notebook.enabled &&
+                  !context.codemode &&
+                  page?.offset === 1 &&
+                  page.next === undefined &&
+                  extname(result.path).toLowerCase() === ".ipynb"
+                    ? NotebookTool.parse(page.content)
+                    : undefined
                 return Effect.succeed({
                   output: toOutput(result.output),
-                  content: toModelContent(result.path, input.offset, result.output),
+                  content: notebook
+                    ? NotebookTool.render(result.path, notebook)
+                    : toModelContent(result.path, input.offset, result.output),
                   metadata: {
                     truncated:
                       result.output.type !== "media" && (result.output.next !== undefined || !!page?.oversized),
