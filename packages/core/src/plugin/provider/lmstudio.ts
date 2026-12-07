@@ -16,6 +16,7 @@ const RemoteModel = Schema.Struct({
   capabilities: Schema.Struct({
     vision: Schema.Boolean,
     trained_for_tool_use: Schema.Boolean,
+    reasoning: Schema.NullOr(Schema.Struct({ allowed_options: Schema.Array(Schema.String) })).pipe(Schema.optional),
   }).pipe(Schema.optional),
   has_vision_adapter: Schema.Boolean.pipe(Schema.optional),
 })
@@ -42,6 +43,7 @@ export const make = createLocalProviderPlugin({
     type: item.type === "decision" ? "decision" : "chat",
     tools: item.capabilities?.trained_for_tool_use,
     vision: item.capabilities?.vision ?? item.has_vision_adapter,
+    reasoning: item.capabilities?.reasoning?.allowed_options,
     context:
       item.loaded_instances.length === 0
         ? item.max_context_length

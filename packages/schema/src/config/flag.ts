@@ -38,6 +38,8 @@ export const registry = {
   rich_media:
     "In the TUI, show videos inline, in a fullscreen viewer and in picture-in-picture, and attach videos to prompts.",
   notebook: "Show Jupyter notebooks (.ipynb) cell by cell in read, and edit their cells with the notebookedit tool.",
+  model_discovery:
+    "Offer only the models a provider's API key can use, with the context and output limits and reasoning options its model listing gives, list the models of configured OpenAI-compatible servers, and discover llama.cpp and SGLang servers and the reasoning options of LM Studio models.",
 } as const satisfies Record<string, string>
 export type Key = keyof typeof registry
 

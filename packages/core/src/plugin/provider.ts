@@ -17,8 +17,10 @@ import { GithubCopilotPlugin } from "./provider/github-copilot.js"
 import { GitLabPlugin } from "./provider/gitlab.js"
 import { GoogleAIPlanPlugin } from "./provider/google-ai-plan.js"
 import { GoogleVertexPlugin } from "./provider/google-vertex.js"
+import { LlamaCppPlugin } from "./provider/llamacpp.js"
 import { LMStudioPlugin } from "./provider/lmstudio.js"
 import { ModalPlugin } from "./provider/modal.js"
+import { ModelDiscoveryPlugin } from "./provider/model-discovery.js"
 import { NeonPlugin } from "./provider/neon.js"
 import { OllamaPlugin } from "./provider/ollama.js"
 import { OpenAIPlugin } from "./provider/openai.js"
@@ -29,6 +31,7 @@ import { OpencodePlugin } from "./provider/opencode.js"
 import { PoePlugin } from "./provider/poe.js"
 import { PromptCacheKeyPlugin } from "./provider/prompt-cache-key.js"
 import { SapAICorePlugin } from "./provider/sap-ai-core.js"
+import { SGLangPlugin } from "./provider/sglang.js"
 import { VLLMPlugin } from "./provider/vllm.js"
 import { XAIPlugin } from "./provider/xai.js"
 import type { PluginInternal } from "./internal.js"
@@ -48,8 +51,10 @@ export const ProviderPlugins: PluginInternal.InternalPlugin[] = [
   GoogleVertexPlugin,
   KiloPlugin,
   LLMGatewayPlugin,
+  LlamaCppPlugin,
   LMStudioPlugin,
   ModalPlugin,
+  ModelDiscoveryPlugin,
   NeonPlugin,
   NvidiaPlugin,
   OllamaPlugin,
@@ -61,6 +66,7 @@ export const ProviderPlugins: PluginInternal.InternalPlugin[] = [
   PoePlugin,
   PromptCacheKeyPlugin,
   SapAICorePlugin,
+  SGLangPlugin,
   VLLMPlugin,
   XAIPlugin,
   ZenmuxPlugin,

@@ -1,6 +1,7 @@
 import { Bus } from "@opencode/core/bus"
 import { Config } from "@opencode/core/config"
 import { Credential } from "@opencode/core/credential"
+import { Flag } from "@opencode/core/flag"
 import { Integration } from "@opencode/core/integration"
 import { Model } from "@opencode/core/model"
 import { Plugin } from "@opencode/core/plugin"
@@ -475,6 +476,108 @@ describe("LMStudioPlugin", () => {
           expect((yield* providers.get(providerID))?.integrationID).toBe(Integration.ID.make("lmstudio"))
         }),
       ({ server }) => Effect.promise(() => server.stop(true)),
+    ),
+  )
+
+  it.live("offers each reasoning setting a model lists as a variant while model_discovery is on", () =>
+    Effect.acquireUseRelease(
+      Effect.sync(() => {
+        const model = (key: string, reasoning: unknown) => ({
+          type: "llm",
+          key,
+          display_name: key,
+          loaded_instances: [],
+          max_context_length: 32_768,
+          capabilities: { vision: false, trained_for_tool_use: true, reasoning },
+        })
+        return Bun.serve({
+          port: 0,
+          fetch: () =>
+            Response.json({
+              models: [
+                model("qwen/qwen3-8b", { allowed_options: ["off", "on"], default: "on" }),
+                model("openai/gpt-oss-20b", { allowed_options: ["low", "medium", "high"], default: "medium" }),
+                model("qwen/qwen3.8-27b", { allowed_options: ["off", "low", "medium", "xhigh"], default: "xhigh" }),
+                model("google/gemma-3-4b", null),
+              ],
+            }),
+        })
+      }),
+      (server) =>
+        Effect.gen(function* () {
+          const modelState = yield* Model.Service
+          const providerID = Provider.ID.make("lmstudio")
+          const plugin = yield* Plugin.Service
+          yield* make(server.url.origin, "1 hour")
+            .effect(yield* PluginHost.make(plugin, "test"))
+            .pipe(Effect.provide(Flag.testLayer([], { overrides: "model_discovery" })))
+          const variants = Effect.fn(function* (id: string) {
+            const item = yield* eventually(
+              modelState.get(providerID, Model.ID.make(id)),
+              (model) => model !== undefined,
+            )
+            return item?.variants.map((variant) => [variant.id, variant.settings?.reasoningEffort])
+          })
+
+          expect(yield* variants("qwen/qwen3-8b")).toEqual([
+            ["none", "off"],
+            ["thinking", "on"],
+          ])
+          expect(yield* variants("openai/gpt-oss-20b")).toEqual([
+            ["low", "low"],
+            ["medium", "medium"],
+            ["high", "high"],
+          ])
+          expect(yield* variants("qwen/qwen3.8-27b")).toEqual([
+            ["none", "off"],
+            ["low", "low"],
+            ["medium", "medium"],
+            ["xhigh", "xhigh"],
+          ])
+          expect(yield* variants("google/gemma-3-4b")).toEqual([])
+        }),
+      (server) => Effect.promise(() => server.stop(true)),
+    ),
+  )
+
+  it.live("offers no variants while model_discovery is off", () =>
+    Effect.acquireUseRelease(
+      Effect.sync(() =>
+        Bun.serve({
+          port: 0,
+          fetch: () =>
+            Response.json({
+              models: [
+                {
+                  type: "llm",
+                  key: "qwen/qwen3-8b",
+                  display_name: "Qwen3 8B",
+                  loaded_instances: [],
+                  max_context_length: 32_768,
+                  capabilities: {
+                    vision: false,
+                    trained_for_tool_use: true,
+                    reasoning: { allowed_options: ["off", "on"], default: "on" },
+                  },
+                },
+              ],
+            }),
+        }),
+      ),
+      (server) =>
+        Effect.gen(function* () {
+          const modelState = yield* Model.Service
+          const plugin = yield* Plugin.Service
+          yield* make(server.url.origin, "1 hour")
+            .effect(yield* PluginHost.make(plugin, "test"))
+            .pipe(Effect.provide(Flag.testLayer([], { overrides: "-model_discovery" })))
+          const item = yield* eventually(
+            modelState.get(Provider.ID.make("lmstudio"), Model.ID.make("qwen/qwen3-8b")),
+            (model) => model !== undefined,
+          )
+          expect(item?.variants).toEqual([])
+        }),
+      (server) => Effect.promise(() => server.stop(true)),
     ),
   )
 })

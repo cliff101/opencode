@@ -4,6 +4,7 @@ import { Duration, Effect, FiberHandle, FiberSet, Option, Schedule, type Schema,
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
 import { Config } from "../../config.js"
 import { Environment } from "../../environment/index.js"
+import { Flag } from "../../flag.js"
 import { Model } from "../../model.js"
 import type { PluginInternal } from "../internal.js"
 import { foldSettings } from "./configured.js"
@@ -17,6 +18,8 @@ export type LocalModel = {
   readonly tools?: boolean
   readonly vision?: boolean
   readonly context?: number | null
+  /** The `reasoning_effort` values the server takes for the model, as LM Studio lists them. */
+  readonly reasoning?: readonly string[]
   /** Decision models answer typed questions through the host's System One endpoint (`/v1/systemone`). */
   readonly type?: "chat" | "decision"
 }
@@ -33,6 +36,8 @@ export function createLocalProviderPlugin<Discovered>(input: {
   readonly name: string
   readonly origin: string
   readonly stripPathSuffix?: RegExp
+  /** Discovers only while this flag is enabled. */
+  readonly flag?: Flag.Key
   readonly discover: (client: LocalDiscoveryClient) => Effect.Effect<readonly Discovered[], unknown>
   readonly model: (item: NoInfer<Discovered>) => LocalModel
 }) {
@@ -45,6 +50,8 @@ export function createLocalProviderPlugin<Discovered>(input: {
     return define({
       id: input.id,
       effect: Effect.fn(function* (ctx) {
+        if (input.flag && !(yield* Flag.enabled(input.flag))) return
+        const reasoning = yield* Flag.enabled("model_discovery")
         const http = HttpClient.filterStatusOk(yield* HttpClient.HttpClient)
         const config = yield* Config.Service
         const environment = yield* Effect.serviceOption(Environment.Service)
@@ -87,6 +94,12 @@ export function createLocalProviderPlugin<Discovered>(input: {
                 output: ["text"],
               }
               if (typeof spec.context === "number" && spec.context > 0) model.limit.context = spec.context
+              // Named as OpenCode names reasoning variants elsewhere; each sends the server's own value.
+              if (reasoning)
+                model.variants = (spec.reasoning ?? []).map((value) => ({
+                  id: Model.VariantID.make(value === "off" ? "none" : value === "on" ? "thinking" : value),
+                  settings: { reasoningEffort: value },
+                }))
               if (spec.type !== "decision") return
               model.type = "decision"
               model.package = "@opencode/ai/providers/openai-compatible/decisions"
