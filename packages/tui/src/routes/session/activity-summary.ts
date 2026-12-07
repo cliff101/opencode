@@ -82,7 +82,7 @@ export function activitySummary(items: readonly Item[], instructions: number, cl
     if (isActive(item, closed)) return
     if (name === "shell") counts.command++
     else if (name === "read") counts.read++
-    else if (name === "edit" || name === "write" || name === "patch") counts.edit++
+    else if (name === "edit" || name === "write" || name === "patch" || name === "notebookedit") counts.edit++
     else counts.tool++
   })
   return {

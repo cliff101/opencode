@@ -35,6 +35,7 @@ const toolDisplays = new Set([
   "websearch",
   "write",
   "edit",
+  "notebookedit",
   "subagent",
   "execute",
   "patch",

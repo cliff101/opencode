@@ -131,6 +131,7 @@ describe("TUI inline tool wrapping", () => {
     expect(toolDisplay("task")).toBe("subagent")
     expect(toolDisplay("apply_patch")).toBe("patch")
     expect(toolDisplay("patch")).toBe("patch")
+    expect(toolDisplay("notebookedit")).toBe("notebookedit")
     expect(toolDisplay("plugin_tool")).toBe("generic")
   })
 
