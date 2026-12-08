@@ -1,4 +1,5 @@
 import { Session } from "@opencode/core/session"
+import type { SessionContextUsage } from "@opencode/core/session/context-usage"
 import type { Snapshot } from "@opencode/core/snapshot"
 import { Skill } from "@opencode/core/skill"
 import { MessageNotFoundError, SessionNotFoundError, SkillLoadError, UnknownError } from "@opencode/protocol/errors"
@@ -42,6 +43,17 @@ export function failedSnapshot(operation: string, sessionID: Session.ID) {
       Effect.andThen(
         Effect.fail(new UnknownError({ message: "Unexpected server error. Check server logs for details.", ref })),
       ),
+    )
+  }
+}
+
+/** The session's agent or model could not be loaded to measure its next request; surface only a log reference. */
+export function failedContextUsage(sessionID: Session.ID) {
+  return (error: Effect.Error<ReturnType<typeof SessionContextUsage.get>>) => {
+    const ref = `err_${crypto.randomUUID().slice(0, 8)}`
+    return Effect.logError("failed to estimate context usage", { cause: error }).pipe(
+      Effect.annotateLogs({ ref, sessionID }),
+      Effect.andThen(Effect.fail(new UnknownError({ message: error.message, ref }))),
     )
   }
 }

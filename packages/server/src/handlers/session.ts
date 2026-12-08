@@ -1,5 +1,6 @@
 import { Instance } from "@opencode/core/instance/service"
 import { Session } from "@opencode/core/session"
+import { SessionContextUsage } from "@opencode/core/session/context-usage"
 import { SessionStats } from "@opencode/core/session/stats"
 import { SessionTitle } from "@opencode/core/session/title"
 import { SessionTransfer } from "@opencode/core/session/transfer"
@@ -28,7 +29,14 @@ import {
 } from "@opencode/protocol/errors"
 import { AbsolutePath } from "@opencode/core/schema"
 import { locationErrors } from "../location"
-import { failedMessageDecode, failedSnapshot, missingMessage, missingSession, skillLoadFailed } from "./session-error"
+import {
+  failedContextUsage,
+  failedMessageDecode,
+  failedSnapshot,
+  missingMessage,
+  missingSession,
+  skillLoadFailed,
+} from "./session-error"
 
 function missingForm(id: Form.ID) {
   return new FormNotFoundError({ id, message: `Form not found: ${id}` })
@@ -525,6 +533,18 @@ export const SessionHandler = HttpApiBuilder.group(Api, "server.session", (handl
                 Effect.catchTag("Session.NotFoundError", missingSession),
                 Effect.catchTag("Session.MessageDecodeError", failedMessageDecode),
               ),
+          }
+        }),
+      )
+      .handle(
+        "session.context.usage",
+        Effect.fnUntraced(function* (ctx) {
+          const info = yield* requireSession(ctx.params.sessionID)
+          return {
+            data: yield* SessionContextUsage.get(info).pipe(
+              Effect.provideService(Instance.Service, instances),
+              Effect.catch(failedContextUsage(ctx.params.sessionID)),
+            ),
           }
         }),
       )

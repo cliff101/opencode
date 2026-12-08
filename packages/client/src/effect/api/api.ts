@@ -589,6 +589,21 @@ export type ExperimentalSessionWaitOperation<E = never> = (
   input: ExperimentalSessionWaitInput,
 ) => Effect.Effect<ExperimentalSessionWaitOutput, E>
 
+export type ExperimentalSessionContextUsageInput = { readonly sessionID: Session.ID }
+export type ExperimentalSessionContextUsageOutput = {
+  readonly window: number
+  readonly used: number
+  readonly auto: boolean
+  readonly threshold?: number | undefined
+  readonly sections: ReadonlyArray<{
+    readonly key: "messages" | "tools" | "mcp" | "system" | "skills" | "instructions"
+    readonly tokens: number
+  }>
+}
+export type ExperimentalSessionContextUsageOperation<E = never> = (
+  input: ExperimentalSessionContextUsageInput,
+) => Effect.Effect<ExperimentalSessionContextUsageOutput, E>
+
 export type ExperimentalSessionInstructionsEntryListInput = { readonly sessionID: Session.ID }
 export type ExperimentalSessionInstructionsEntryListOutput = ReadonlyArray<InstructionEntry.Info>
 export type ExperimentalSessionInstructionsEntryListOperation<E = never> = (
@@ -1464,6 +1479,7 @@ export interface ExperimentalSessionApi<E = never> {
   readonly export: ExperimentalSessionExportOperation<E>
   readonly skill: ExperimentalSessionSkillOperation<E>
   readonly wait: ExperimentalSessionWaitOperation<E>
+  readonly context: { readonly usage: ExperimentalSessionContextUsageOperation<E> }
   readonly instructions: {
     readonly entry: {
       readonly list: ExperimentalSessionInstructionsEntryListOperation<E>

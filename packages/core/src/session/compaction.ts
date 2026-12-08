@@ -14,6 +14,7 @@ import {
 } from "@opencode/ai/effect"
 import type { StreamOptions } from "@opencode/ai/internal"
 import type { SessionCompactionResult } from "@opencode/plugin/effect/session"
+import { SessionContextUsage } from "@opencode/schema/session-context-usage"
 import type { SessionError } from "@opencode/schema/session-error"
 import { makeLocationNode } from "@opencode/util/effect/app-node"
 import { Cause, Clock, Context, DateTime, Effect, Exit, Fiber, Layer, Result, Scope, Stream } from "effect"
@@ -80,6 +81,8 @@ export interface Interface extends State.Transformable<Editor> {
     context: Effect.Effect<SessionContext.Loaded, E>,
     estimate?: Estimate,
   ) => Effect.Effect<void, E>
+  /** How much of the model's window `context`'s next request fills, under the current settings. */
+  readonly usage: (context: SessionContext.Loaded) => SessionContextUsage.Info
 }
 
 export class Service extends Context.Service<Service, Interface>()("@opencode/SessionCompaction") {}
@@ -998,6 +1001,7 @@ export const layer = Layer.effect(
           Effect.ensuring(Effect.sync(() => spent.delete(trigger.context.session.id))),
         ),
       precompute,
+      usage: (context) => usage(context, state.get()),
     })
   }),
 )
@@ -1211,6 +1215,54 @@ export const estimatePrompt = (context: SessionContext.Loaded): Estimate => {
   return {
     measured: tokens.input + tokens.cache.read + tokens.cache.write + tokens.output + tokens.reasoning,
     estimated: unmeasured.reduce((sum, message) => sum + estimateMessage(message), 0),
+  }
+}
+
+// The instruction sources that are a part of their own; every other source is system prompt.
+const SOURCE_SECTIONS: Readonly<Record<string, SessionContextUsage.Section>> = {
+  "core/instructions": "instructions",
+  "core/cwd-instructions": "instructions",
+  "core/skill-guidance": "skills",
+  "core/mcp-guidance": "mcp",
+  "core/codemode": "mcp",
+  "core/codemode-agents": "mcp",
+}
+
+/**
+ * `estimatePrompt`'s total split by part. The system prompt, instructions and tools are estimated from their text, and
+ * the messages take the rest, so the parts add up to what automatic compaction compares with its threshold.
+ */
+export const usage = (
+  context: SessionContext.Loaded,
+  settings: Pick<Settings, "auto" | "buffer">,
+): SessionContextUsage.Info => {
+  const part = (key: SessionContextUsage.Section, tokens: number) => ({ key, tokens })
+  const sources = context.initial.map((source) =>
+    part(SOURCE_SECTIONS[source.key] ?? "system", Token.estimate(source.text)),
+  )
+  const system = transcript(context, []).system.reduce((sum, item) => sum + Token.estimate(item.text), 0)
+  const parts = [
+    ...sources,
+    // The rest of the system part is the agent's own prompt.
+    part("system", Math.max(0, system - sources.reduce((sum, source) => sum + source.tokens, 0))),
+    // Code Mode's execute carries the MCP tools a script can call.
+    ...context.tools.definitions.map((tool) => part(tool.name === "execute" ? "mcp" : "tools", estimateTool(tool))),
+  ]
+  const fixed = parts.reduce((sum, item) => sum + item.tokens, 0)
+  const used = Math.max(total(estimatePrompt(context)), fixed)
+  const ceiling = calculateCeiling(context.model.limit, settings.buffer)
+  return {
+    window: inputWindow(context.model.limit),
+    used,
+    auto: settings.auto,
+    ...(Number.isFinite(ceiling) ? { threshold: ceiling } : {}),
+    sections: SessionContextUsage.Section.literals.map((key) => ({
+      key,
+      tokens:
+        key === "messages"
+          ? used - fixed
+          : parts.reduce((sum, item) => (item.key === key ? sum + item.tokens : sum), 0),
+    })),
   }
 }
 

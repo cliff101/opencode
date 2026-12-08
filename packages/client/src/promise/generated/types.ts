@@ -155,6 +155,11 @@ export type SessionStatsToolUsage = {
 
 export type SessionStatsActivity = { date: string; steps: number }
 
+export type SessionContextUsagePart = {
+  key: "messages" | "tools" | "mcp" | "system" | "skills" | "instructions"
+  tokens: number
+}
+
 export type InstructionEntryKey = string
 
 export type EventID = string
@@ -743,6 +748,14 @@ export type SessionStatsTools =
   | { mode: "none" }
   | { mode: "summary"; totals: SessionStatsToolTotals }
   | { mode: "detail"; totals: SessionStatsToolTotals; usage: Array<SessionStatsToolUsage> }
+
+export type SessionContextUsageInfo = {
+  window: number
+  used: number
+  auto: boolean
+  threshold?: number
+  sections: Array<SessionContextUsagePart>
+}
 
 export type InstructionEntryInfo = { key: InstructionEntryKey; value: JsonValue }
 
@@ -2897,6 +2910,8 @@ export type ConfigEntry =
           google_ai_plan?: boolean
           browser_stream_tunnel?: boolean
           rich_media?: boolean
+          notebook?: boolean
+          model_discovery?: boolean
           video_generate?:
             | boolean
             | { model?: ConfigModelShort | { providerID: string; model: string; variant?: string } }
@@ -4296,6 +4311,10 @@ export type ExperimentalSessionSkillOutput = void
 export type ExperimentalSessionWaitInput = { readonly sessionID: string }
 
 export type ExperimentalSessionWaitOutput = void
+
+export type ExperimentalSessionContextUsageInput = { readonly sessionID: string }
+
+export type ExperimentalSessionContextUsageOutput = { data: SessionContextUsageInfo }["data"]
 
 export type ExperimentalSessionInstructionsEntryListInput = { readonly sessionID: string }
 

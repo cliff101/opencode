@@ -672,6 +672,94 @@ const recentWithToolOutput = (id: Session.ID, content: SessionMessage.ToolStateC
     return stored?.type === "compaction" && stored.status === "completed" ? stored.metadata?.recent : ""
   })
 
+it.effect("context usage splits the next request by part and shows where automatic compaction starts", () =>
+  Effect.gen(function* () {
+    const compaction = yield* SessionCompaction.Service
+    const session = yield* insertSession(Session.ID.make("ses_context_usage"))
+    const text = (tokens: number) => "x".repeat(tokens * 4)
+    const context = (measured: number, limit = { context: 100_000, output: 10_000 }) => ({
+      session,
+      model: SessionRunnerModel.resolved(model, {
+        capabilities: { tools: true, input: ["text"], output: ["text"] },
+        cost: [],
+        limit,
+      }),
+      messages: [
+        Schema.decodeUnknownSync(SessionMessage.Assistant)({
+          id: SessionMessage.ID.make("msg_assistant"),
+          type: "assistant",
+          agent: Agent.defaultID,
+          model: { id: "summary-model", providerID: "test" },
+          content: [{ type: "text", text: "Done" }],
+          tokens: { input: measured, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
+          time: { created: 0, completed: 0 },
+        }),
+      ],
+      agent: { id: Agent.defaultID, info: { ...Agent.Info.default(Agent.defaultID), system: text(1_000) } },
+      initial: [
+        { key: Instructions.Key.make("core/instructions"), text: text(2_000) },
+        { key: Instructions.Key.make("core/skill-guidance"), text: text(300) },
+        { key: Instructions.Key.make("core/mcp-guidance"), text: text(200) },
+        { key: Instructions.Key.make("core/environment"), text: text(100) },
+      ],
+      tools: {
+        definitions: [
+          ToolDefinition.make({ name: "read", description: text(500), inputSchema: { type: "object" } }),
+          ToolDefinition.make({ name: "execute", description: text(400), inputSchema: { type: "object" } }),
+        ],
+        execute: () => Effect.die("unused"),
+      },
+    })
+    const tokens = (usage: ReturnType<typeof compaction.usage>) =>
+      Object.fromEntries(usage.sections.map((section) => [section.key, section.tokens]))
+
+    const usage = compaction.usage(context(30_000))
+    const parts = tokens(usage)
+    expect(usage.sections.map((section) => section.key)).toEqual([
+      "messages",
+      "tools",
+      "mcp",
+      "system",
+      "skills",
+      "instructions",
+    ])
+    expect({ window: usage.window, used: usage.used, auto: usage.auto, threshold: usage.threshold }).toEqual({
+      window: 100_000,
+      used: 30_000,
+      auto: true,
+      threshold: 84_000,
+    })
+    expect([parts.instructions, parts.skills]).toEqual([2_000, 300])
+    // The system part holds the agent's prompt and every other source, here the environment.
+    expect(parts.system).toBeGreaterThanOrEqual(1_100)
+    expect(parts.system).toBeLessThan(1_110)
+    // Code Mode's execute counts with the MCP guidance; other tools are system tools.
+    expect(parts.mcp).toBeGreaterThanOrEqual(600)
+    expect(parts.mcp).toBeLessThan(615)
+    expect(parts.tools).toBeGreaterThanOrEqual(500)
+    expect(parts.tools).toBeLessThan(515)
+    // The messages take what the other parts leave, so the parts add up to what compaction compares.
+    expect(usage.sections.reduce((sum, section) => sum + section.tokens, 0)).toBe(30_000)
+
+    // A measured prompt smaller than the estimated parts leaves the messages nothing, and never goes negative.
+    const small = compaction.usage(context(1_000))
+    expect(tokens(small).messages).toBe(0)
+    expect(small.used).toBe(small.sections.reduce((sum, section) => sum + section.tokens, 0))
+
+    // An unknown window has no threshold.
+    const unknown = compaction.usage(context(30_000, { context: 0, output: 0 }))
+    expect([unknown.window, unknown.threshold]).toEqual([0, undefined])
+
+    yield* Effect.scoped(
+      Effect.gen(function* () {
+        yield* compaction.transform((editor) => editor.configure({ auto: false, buffer: "25%" }))
+        const off = compaction.usage(context(30_000))
+        expect([off.auto, off.threshold]).toEqual([false, 75_000])
+      }),
+    )
+  }),
+)
+
 it.effect("manual compaction summarizes short context instead of no-op", () =>
   Effect.gen(function* () {
     requests = []

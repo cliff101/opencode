@@ -2,6 +2,7 @@ import { SessionMessage } from "@opencode/schema/session-message"
 import { SessionInbox } from "@opencode/schema/session-inbox"
 import { PromptInput } from "@opencode/schema/prompt-input"
 import { Session } from "@opencode/schema/session"
+import { SessionContextUsage } from "@opencode/schema/session-context-usage"
 import { SessionStats } from "@opencode/schema/session-stats"
 import { TokenUsage } from "@opencode/schema/token-usage"
 import { Money } from "@opencode/schema/money"
@@ -582,6 +583,20 @@ export const makeSessionGroup = <I extends HttpApiMiddleware.AnyId, S, FormI ext
           identifier: "session.context",
           summary: "Get session context",
           description: "Retrieve the active context messages for a session (all messages after the last compaction).",
+        }),
+      ),
+    )
+    .add(
+      HttpApiEndpoint.get("session.context.usage", "/api/experimental/session/:sessionID/context/usage", {
+        params: { sessionID: Session.ID },
+        success: Schema.Struct({ data: SessionContextUsage.Info }),
+        error: [SessionNotFoundError, UnknownError],
+      }).annotateMerge(
+        OpenApi.annotations({
+          identifier: "experimental.session.context.usage",
+          summary: "Get context usage",
+          description:
+            "Estimate how much of its model's window the session's next request fills, by part of the request, and where automatic compaction starts.",
         }),
       ),
     )
