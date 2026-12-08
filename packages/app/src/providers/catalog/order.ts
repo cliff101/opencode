@@ -11,4 +11,5 @@ export const popularProviders = [
   "google",
   "openrouter",
   "vercel",
+  "lmstudio",
 ]
