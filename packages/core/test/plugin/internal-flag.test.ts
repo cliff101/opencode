@@ -89,7 +89,7 @@ const it = testEffect(
 )
 
 describe("PluginInternal flags", () => {
-  it.live("turns flagged built-in tools on for a dev-channel server with no config while keeping todo off", () =>
+  it.live("turns flagged built-in tools on for a dev-channel server with no config while keeping todo and full Code Mode off", () =>
     Effect.gen(function* () {
       const directory = yield* tmpdirScoped()
       const locations = yield* LocationServiceMap.Service
@@ -109,7 +109,8 @@ describe("PluginInternal flags", () => {
       expect(registered).toContain("opencode_artifact_create")
       expect(registered).toContain("shell")
       expect(registered).not.toContain(TodoTool.name)
-      expect(direct).not.toContain("shell")
+      // Without full Code Mode the agent calls shell directly, not only from execute scripts.
+      expect(direct).toContain("shell")
     }).pipe(Effect.provideService(Flag.Overrides, undefined)),
   )
 })

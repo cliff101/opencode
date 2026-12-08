@@ -30,11 +30,12 @@ const document = (experimental?: ConstructorParameters<typeof ConfigExperimental
     info: new Info(experimental === undefined ? {} : { experimental: new ConfigExperimental.Info(experimental) }),
   })
 
-// todo and codemode_repl are opt-in only, so build defaults and both wildcards leave them off.
+// todo, codemode_repl and full_codemode are opt-in only, so build defaults and both wildcards leave them off.
 const every = (state: Flag.State, local: Flag.State = { enabled: false, source: "default" }): Record<Flag.Key, Flag.State> => ({
   ...Record.map(ConfigFlag.registry, () => state),
   todo: { enabled: false, source: "default" },
   codemode_repl: { enabled: false, source: "default" },
+  full_codemode: { enabled: false, source: "default" },
   opencode_api: local,
   google_ai_plan: local,
 })
@@ -51,7 +52,7 @@ describe("Flag.resolve", () => {
     )
   })
 
-  test.each(["todo", "codemode_repl"] as const)("%s is opt-in only: on only when named in OPENCODE_FLAGS or experimental.%s", (key) => {
+  test.each(["todo", "codemode_repl", "full_codemode"] as const)("%s is opt-in only: on only when named in OPENCODE_FLAGS or experimental.%s", (key) => {
     expect(Flag.resolve({ entries: [], channel: "dev", overrides: "all" })[key]).toEqual({
       enabled: false,
       source: "default",
@@ -82,7 +83,7 @@ describe("Flag.resolve", () => {
       ])
   })
 
-  test.each(["full_codemode", "sqlite_fts"] as const)(
+  test.each(["sqlite_fts"] as const)(
     "%s defaults to on in local and dev builds, off in releases, and follows overrides and wildcards",
     (key) => {
       expect(Flag.resolve({ entries: [], channel: "local" })[key]).toEqual({
