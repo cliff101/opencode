@@ -83,6 +83,7 @@ test("exposes every standard HTTP API group", () => {
     "export",
     "skill",
     "wait",
+    "context",
     "instructions",
     "log",
   ])
