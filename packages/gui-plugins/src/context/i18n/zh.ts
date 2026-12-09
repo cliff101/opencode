@@ -41,6 +41,12 @@ export default {
   "breakdown.autoOff": "自动压缩已关闭",
   "breakdown.compact": "压缩会话",
   "breakdown.compactFailed": "压缩会话失败",
+  "breakdown.autoCompact": "自动压缩",
+  "breakdown.autoCompact.off": "关闭",
+  "breakdown.autoCompact.auto": "自动",
+  "breakdown.threshold": "压缩阈值",
+  "breakdown.thresholdHint": "上下文窗口的 {{min}}% 到 {{max}}%。越低越早摘要较早的消息，留出更多空间。",
+  "breakdown.settingFailed": "无法保存自动压缩设置",
   "breakdown.estimated": "各部分根据下一次请求的文本估算。",
   "breakdown.unavailable": "无法取得此会话的上下文用量。",
 }

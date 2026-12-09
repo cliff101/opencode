@@ -41,6 +41,13 @@ export default {
   "breakdown.autoOff": "Auto-compact is off",
   "breakdown.compact": "Compact session",
   "breakdown.compactFailed": "Failed to compact session",
+  "breakdown.autoCompact": "Auto-compact",
+  "breakdown.autoCompact.off": "Off",
+  "breakdown.autoCompact.auto": "Auto",
+  "breakdown.threshold": "Compact at",
+  "breakdown.thresholdHint":
+    "From {{min}}% to {{max}}% of the window. Lower summarizes older messages sooner and keeps more of it free.",
+  "breakdown.settingFailed": "Failed to save the auto-compact setting",
   "breakdown.estimated": "Parts are estimated from the next request's text.",
   "breakdown.unavailable": "Context usage is unavailable for this session.",
 }

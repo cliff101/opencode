@@ -3222,6 +3222,9 @@ export interface ConfigApi<E = never> {
 export type ExperimentalConfigUpdateInput = {
   readonly shell?: string | null | undefined
   readonly agents?: { readonly title?: { readonly model?: string | null | undefined } | undefined } | undefined
+  readonly compaction?:
+    | { readonly auto?: boolean | null | undefined; readonly buffer?: string | null | undefined }
+    | undefined
 }
 export type ExperimentalConfigUpdateOutput = void
 export type ExperimentalConfigUpdateOperation<E = never> = (

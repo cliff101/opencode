@@ -75,7 +75,7 @@ opencode api post /api/session/ses_example/compact --data '{"id":"msg_compact_on
 | `auto` | `true` | 在接近上下文上限时自动压缩；当提供商因请求过长而拒绝时，压缩后重试一次。手动压缩始终可用。 |
 | `background` | `true` | 提前写好摘要，让自动压缩无需等待。请参阅[后台压缩](#background-compaction)。 |
 | `keep.tokens` | `15000` | 与摘要一同保留的最近对话的大致 token 数。值越大，保留的细节越多，但留给新工作的空间越少。 |
-| `buffer` | `"15%"`，至少 16k | 保留为空的模型上下文窗口比例。对话达到其余部分时，自动压缩就会开始。值越大，压缩越早。 |
+| `buffer` | `"3%"` | 保留为空的模型上下文窗口比例。对话达到其余部分时，自动压缩就会开始。值越大，压缩越早。 |
 
 `keep.tokens` 接受非负整数。
 

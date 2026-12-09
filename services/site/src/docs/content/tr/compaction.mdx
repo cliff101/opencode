@@ -82,7 +82,7 @@ Herhangi bir [OpenCode yapılandırma dosyasına](/config) `compaction` ekleyin:
 | `auto` | `true` | Bağlam sınırına yaklaşıldığında otomatik sıkıştırır ve bir sağlayıcı isteği çok uzun diye reddettiğinde bir kez kurtarır. Elle sıkıştırma her zaman çalışır. |
 | `background` | `true` | Özeti önceden yazar; böylece otomatik sıkıştırma onu beklemez. Bkz. [Arka plan sıkıştırması](#background-compaction). |
 | `keep.tokens` | `15000` | Özetin yanında tutulan yaklaşık son konuşma. Daha büyük değerler daha fazla ayrıntı korur ama yeni iş için daha az yer bırakır. |
-| `buffer` | `"15%"`, en az 16k | Modelin bağlam penceresinden boş tutulan pay. Konuşma kalan kısma ulaştığında otomatik sıkıştırma başlar. Daha büyük değerler daha erken sıkıştırır. |
+| `buffer` | `"3%"` | Modelin bağlam penceresinden boş tutulan pay. Konuşma kalan kısma ulaştığında otomatik sıkıştırma başlar. Daha büyük değerler daha erken sıkıştırır. |
 
 `keep.tokens` negatif olmayan bir tam sayı kabul eder.
 

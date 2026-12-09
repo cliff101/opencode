@@ -3152,8 +3152,8 @@ describe("SessionRunnerLLM", () => {
         const hooks = yield* PluginHooks.Service
         const compaction = yield* SessionCompaction.Service
         // The idle step past the threshold would start a background summary, which keeps the next prompt verbatim
-        // instead of summarizing it; this covers the summary written when compaction is due.
-        yield* compaction.transform((editor) => editor.configure({ background: false }))
+        // instead of summarizing it; this covers the summary written when compaction is due, at 85% of the window.
+        yield* compaction.transform((editor) => editor.configure({ background: false, buffer: "15%" }))
         const agentID = Agent.ID.make("reviewer")
         const variant = Model.VariantID.make("test-variant")
         s.currentModel = LanguageModel.make({
@@ -3922,6 +3922,10 @@ describe("SessionRunnerLLM", () => {
     })
     modelLimits.set("native", { context: 11_000, output: 1_000 })
     s.compaction = { type: "native" }
+    // Written for compaction at 85% of the window.
+    yield* SessionCompaction.Service.use((compaction) =>
+      compaction.transform((editor) => editor.configure({ buffer: "15%" })),
+    )
     const agents = yield* Agent.Service
     yield* agents.transform((editor) =>
       editor.update(Agent.defaultID, (agent) => {
@@ -3982,6 +3986,10 @@ describe("SessionRunnerLLM", () => {
     })
     modelLimits.set("native", { context: 11_000, output: 1_000 })
     s.compaction = { type: "native" }
+    // Written for compaction at 85% of the window.
+    yield* SessionCompaction.Service.use((compaction) =>
+      compaction.transform((editor) => editor.configure({ buffer: "15%" })),
+    )
     const checkpoint = (encrypted: string) =>
       CompactionCheckpointResponse.make({
         responseID: `resp_${encrypted}`,
@@ -4323,7 +4331,7 @@ describe("SessionRunnerLLM", () => {
   scenario("gives the summary its full output limit when the conversation overshot the threshold", function* (s) {
     // The conversation overshot the threshold, so the prepared summary request exceeds the budget and `deliver`
     // shrinks it before sending. The output limit must follow the budget, not the oversized prepared request.
-    yield* s.llm.push(TestLLM.textWithUsage("Earlier answer", "text-budget-first", 185_000))
+    yield* s.llm.push(TestLLM.textWithUsage("Earlier answer", "text-budget-first", 195_000))
     yield* s.runPrompt("Earlier question")
     s.requests.length = 0
     yield* s.llm.push(
@@ -4340,9 +4348,9 @@ describe("SessionRunnerLLM", () => {
   })
 
   scenario("keeps the summary its room on a small window", function* (s) {
-    // 85% of 64k would leave 9.6k for the summary, so the 16k reserve sets the ceiling at 48k instead.
+    // Compaction starts at 97% of 64k, but 85% would leave the summary 9.6k, so the 16k reserve sets its request at 48k.
     s.currentModel = smallWindowModel
-    yield* s.llm.push(TestLLM.textWithUsage("Earlier answer", "text-small-first", 59_000))
+    yield* s.llm.push(TestLLM.textWithUsage("Earlier answer", "text-small-first", 61_000))
     yield* s.runPrompt("Earlier question")
     s.requests.length = 0
     yield* s.llm.push(

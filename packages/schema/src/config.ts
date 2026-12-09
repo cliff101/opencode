@@ -127,6 +127,10 @@ export const Patch = Schema.Struct({
       model: Schema.NullOr(ConfigModel.Short).pipe(optional),
     }).pipe(optional),
   }).pipe(optional),
+  compaction: Schema.Struct({
+    auto: Schema.NullOr(Schema.Boolean).pipe(optional),
+    buffer: Schema.NullOr(ConfigCompaction.Percent).pipe(optional),
+  }).pipe(optional),
 }).annotate({ identifier: "Config.Patch" })
 export interface Patch extends Schema.Schema.Type<typeof Patch> {}
 

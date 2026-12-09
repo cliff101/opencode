@@ -84,7 +84,7 @@ Agrega `compaction` a cualquier [archivo de configuración de OpenCode](/config)
 | `auto` | `true` | Compacta automáticamente al acercarse al límite de contexto. Si el proveedor rechaza una solicitud por ser demasiado larga, OpenCode la compacta y vuelve a intentarlo una vez. La compactación manual siempre funciona. |
 | `background` | `true` | Escribe el resumen por adelantado para que la compactación automática no espere por él. Consulta la [compactación en segundo plano](#background-compaction). |
 | `keep.tokens` | `15000` | Conversación reciente aproximada que se conserva junto al resumen. Los valores mayores conservan más detalle pero dejan menos espacio para trabajo nuevo. |
-| `buffer` | `"15%"`, al menos 16k | Parte de la ventana de contexto del modelo que se reserva. La compactación automática empieza cuando la conversación llena el espacio no reservado. Los valores mayores adelantan la compactación. |
+| `buffer` | `"3%"` | Parte de la ventana de contexto del modelo que se reserva. La compactación automática empieza cuando la conversación llena el espacio no reservado. Los valores mayores adelantan la compactación. |
 
 `keep.tokens` acepta un entero no negativo.
 

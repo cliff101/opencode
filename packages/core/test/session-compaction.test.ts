@@ -419,40 +419,39 @@ it.effect("auto compaction estimates current content against the buffered prompt
         .compact({ reason: "auto", context, estimate })
         .pipe(Effect.map((outcome) => outcome.status !== "skipped"))
 
-    // 85% of the input limit, which takes precedence over the context window.
+    // 97% of the input limit, which takes precedence over the context window.
     const inputLimited = { context: 400_000, input: 272_000, output: 128_000 }
-    expect(yield* due(input(231_199, inputLimited))).toBe(false)
-    expect(yield* due(input(231_200, inputLimited))).toBe(true)
+    expect(yield* due(input(263_839, inputLimited))).toBe(false)
+    expect(yield* due(input(263_840, inputLimited))).toBe(true)
     const native = (tokens: number, limit: { context: number; input?: number; output: number } = inputLimited) => {
       const selected = input(tokens, limit)
       return { ...selected, model: { ...selected.model, compaction: { type: "native" as const } } }
     }
-    expect(yield* due(native(231_199))).toBe(false)
-    expect(yield* due(native(231_200))).toBe(true)
+    expect(yield* due(native(263_839))).toBe(false)
+    expect(yield* due(native(263_840))).toBe(true)
     expect(yield* due(native(1_000_000, { context: 0, input: undefined, output: 0 }))).toBe(false)
 
     // An input limit above the context window, as some catalogs and config overrides report, cannot be used in full.
     const overstated = { context: 128_000, input: 272_000, output: 128_000 }
-    expect(yield* due(input(108_799, overstated))).toBe(false)
-    expect(yield* due(input(108_800, overstated))).toBe(true)
+    expect(yield* due(input(124_159, overstated))).toBe(false)
+    expect(yield* due(input(124_160, overstated))).toBe(true)
     expect(yield* due(input(200_000, { context: 0, input: 272_000, output: 0 }))).toBe(false)
 
-    // The summary's 16k output limit is more than 15% of a 100k window, so it sets the ceiling.
     const contextLimited = { context: 100_000, output: 10_000 }
-    expect(yield* due(input(83_999, contextLimited))).toBe(false)
-    expect(yield* due(input(84_000, contextLimited))).toBe(true)
+    expect(yield* due(input(96_999, contextLimited))).toBe(false)
+    expect(yield* due(input(97_000, contextLimited))).toBe(true)
 
     // The reply limit does not lower the ceiling.
     const outputLimited = { context: 100_000, output: 30_000 }
-    expect(yield* due(input(83_999, outputLimited))).toBe(false)
-    expect(yield* due(input(84_000, outputLimited))).toBe(true)
+    expect(yield* due(input(96_999, outputLimited))).toBe(false)
+    expect(yield* due(input(97_000, outputLimited))).toBe(true)
 
-    // A buffer that leaves the model no room, such as one set for a larger model, falls back to the default reserve.
+    // A buffer that leaves the model no room, such as one set for a larger model, falls back to the default.
     yield* Effect.scoped(
       Effect.gen(function* () {
         yield* compaction.transform((editor) => editor.configure({ buffer: 100_000 }))
-        expect(yield* due(input(60_000, contextLimited))).toBe(false)
-        expect(yield* due(input(84_000, contextLimited))).toBe(true)
+        expect(yield* due(input(96_999, contextLimited))).toBe(false)
+        expect(yield* due(input(97_000, contextLimited))).toBe(true)
       }),
     )
 
@@ -475,10 +474,13 @@ it.effect("auto compaction estimates current content against the buffered prompt
     })
     const grown = { ...input(89_000, contextLimited), messages: [{ ...assistant, content: [tool] }] }
     expect(SessionCompaction.estimateContext(grown)).toBe(90_000)
-    expect(yield* due(grown)).toBe(true)
+    // Output after the last measured prompt counts toward the threshold.
+    const full = { ...grown, messages: [{ ...input(96_000, contextLimited).messages[0], content: [tool] }] }
+    expect(yield* due(input(96_000, contextLimited))).toBe(false)
+    expect(yield* due(full)).toBe(true)
     // A step estimates its prompt once and passes it; compaction decides on that instead of estimating again.
-    expect(yield* due(grown, { measured: 0, estimated: 0 })).toBe(false)
-    expect(yield* due(input(1_000, contextLimited), { measured: 84_000, estimated: 0 })).toBe(true)
+    expect(yield* due(full, { measured: 0, estimated: 0 })).toBe(false)
+    expect(yield* due(input(1_000, contextLimited), { measured: 97_000, estimated: 0 })).toBe(true)
 
     const interrupted = { ...assistant, id: SessionMessage.ID.create(), tokens: undefined }
     expect(SessionCompaction.estimateContext({ ...grown, messages: [...grown.messages, interrupted] })).toBe(90_001)
@@ -727,7 +729,7 @@ it.effect("context usage splits the next request by part and shows where automat
       window: 100_000,
       used: 30_000,
       auto: true,
-      threshold: 84_000,
+      threshold: 97_000,
     })
     expect([parts.instructions, parts.skills]).toEqual([2_000, 300])
     // The system part holds the agent's prompt and every other source, here the environment.
@@ -1274,6 +1276,10 @@ const measured = (text: string, input: number, created = 0) =>
     time: { created, completed: created + 1 },
   })
 
+/** These background summary tests were written for compaction at 85% of the window, the earlier default. */
+const compactAt = (buffer: number | string = "15%") =>
+  SessionCompaction.Service.use((compaction) => compaction.transform((editor) => editor.configure({ buffer })))
+
 /**
  * A 200k window compacts at 170k. The first response measured 80k, so a background summary starts half that room,
  * 45k, before the threshold, at 125k. `near` ends past that point; `due` continues it past the threshold.
@@ -1286,7 +1292,8 @@ const precomputeHistory = () => {
 }
 
 const summaryWindow = resolved.limit.context
-const summaryBuffer = summaryWindow / 8
+// The room a summary request leaves for the summary, 15%, so the request and the threshold are the same size.
+const summaryBuffer = (summaryWindow * 3) / 20
 const summaryCeiling = summaryWindow - summaryBuffer
 const summaryInput = summaryCeiling * 0.9 // Past precompute's trigger, below the compaction ceiling.
 const tokenText = (tokens: number) => "text".repeat(Math.ceil(tokens / Token.estimate("text")))
@@ -1467,6 +1474,7 @@ it.effect("summary measured recovery reuses usage only for the matching agent", 
 
 it.effect("background summaries stay off when disabled", () =>
   Effect.gen(function* () {
+    yield* compactAt()
     requests = []
     const compaction = yield* SessionCompaction.Service
     yield* compaction.transform((editor) => editor.configure({ background: false }))
@@ -1484,6 +1492,7 @@ it.effect("background summaries stay off when disabled", () =>
 
 it.effect("automatic compaction swaps in the background summary without another model call", () =>
   Effect.gen(function* () {
+    yield* compactAt()
     requests = []
     const db = (yield* Database.Service).db
     const store = yield* SessionStore.Service
@@ -1535,6 +1544,7 @@ it.effect("automatic compaction swaps in the background summary without another 
 
 it.effect("automatic compaction waits for a background summary still being written", () =>
   Effect.gen(function* () {
+    yield* compactAt()
     requests = []
     const release = yield* Deferred.make<void>()
     beforeResponse = Deferred.await(release)
@@ -1563,6 +1573,7 @@ it.effect("automatic compaction waits for a background summary still being writt
 
 it.effect("traces the background summary and the wait for it", () =>
   Effect.gen(function* () {
+    yield* compactAt()
     requests = []
     const spans: Tracer.NativeSpan[] = []
     const tracer = Tracer.make({
@@ -1598,6 +1609,7 @@ it.effect("traces the background summary and the wait for it", () =>
 
 it.effect("a model switch waits for the new model's first response before summarizing in the background", () =>
   Effect.gen(function* () {
+    yield* compactAt()
     requests = []
     const compaction = yield* SessionCompaction.Service
     const session = yield* insertSession(Session.ID.make("ses_precompute_switch"))
@@ -1619,6 +1631,7 @@ it.effect("a model switch waits for the new model's first response before summar
 
 it.effect("a background summary that fell too far behind is replaced from a newer response", () =>
   Effect.gen(function* () {
+    yield* compactAt()
     requests = []
     const compaction = yield* SessionCompaction.Service
     const session = yield* insertSession(Session.ID.make("ses_precompute_behind"))
@@ -1676,6 +1689,7 @@ it.effect("a failed background summary is retried from a newer response, then le
 
 it.effect("compaction summarizes as usual when the background summary no longer fits the conversation", () =>
   Effect.gen(function* () {
+    yield* compactAt()
     requests = []
     const compaction = yield* SessionCompaction.Service
     const session = yield* insertSession(Session.ID.make("ses_precompute_stale"))
@@ -1696,6 +1710,7 @@ it.effect("compaction summarizes as usual when the background summary no longer 
 // stands in for the session's.
 it.effect("a background summary is swapped in for a different model", () =>
   Effect.gen(function* () {
+    yield* compactAt()
     requests = []
     const compaction = yield* SessionCompaction.Service
     const session = yield* insertSession(Session.ID.make("ses_precompute_other_model"))
@@ -1734,6 +1749,7 @@ it.effect("an overflow compaction swaps in the background summary", () =>
 
 it.effect("a background summary starts when the latest response already passed the threshold", () =>
   Effect.gen(function* () {
+    yield* compactAt()
     requests = []
     const compaction = yield* SessionCompaction.Service
     const session = yield* insertSession(Session.ID.make("ses_precompute_past"))
@@ -1755,6 +1771,7 @@ it.effect("a background summary starts when the latest response already passed t
 
 it.effect("a background summary keeps a tail longer than twice keep while it stays under 40% of the budget", () =>
   Effect.gen(function* () {
+    yield* compactAt()
     requests = []
     const compaction = yield* SessionCompaction.Service
     const session = yield* insertSession(Session.ID.make("ses_precompute_long_tail"))
@@ -1779,6 +1796,7 @@ it.effect("a background summary keeps a tail longer than twice keep while it sta
 
 it.effect("a background summary starts a fixed lead before the threshold, not at a share of it", () =>
   Effect.gen(function* () {
+    yield* compactAt()
     requests = []
     const compaction = yield* SessionCompaction.Service
     const session = yield* insertSession(Session.ID.make("ses_precompute_lead"))
@@ -1806,6 +1824,7 @@ it.effect("a background summary starts a fixed lead before the threshold, not at
 
 it.effect("a background summary starts on a window whose threshold is under 64k", () =>
   Effect.gen(function* () {
+    yield* compactAt(16_000)
     requests = []
     const compaction = yield* SessionCompaction.Service
     const session = yield* insertSession(Session.ID.make("ses_precompute_small"))
@@ -1832,6 +1851,7 @@ it.effect("a background summary starts on a window whose threshold is under 64k"
 
 it.effect("a background summary waits for a response whose prompt is still cached", () =>
   Effect.gen(function* () {
+    yield* compactAt()
     const compaction = yield* SessionCompaction.Service
     const history = precomputeHistory()
     const later = (created: number) => [
@@ -2049,6 +2069,7 @@ flagged.effect("compaction cuts a long background shell command", () =>
 
 flagged.effect("a swapped-in background summary lists subagents started after it was written", () =>
   Effect.gen(function* () {
+    yield* compactAt()
     requests = []
     const compaction = yield* SessionCompaction.Service
     const parent = yield* insertSession(Session.ID.make("ses_subagents_precompute"))

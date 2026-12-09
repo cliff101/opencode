@@ -28,6 +28,7 @@ export type ContextUsageState =
 
 export type ContextUsageEvent =
   | { readonly type: "target.synced"; readonly target?: ContextUsageTarget }
+  | { readonly type: "usage.refresh" }
   | { readonly type: "usage.loaded"; readonly attempt: number; readonly usage: SessionContextUsageInfo }
   | { readonly type: "usage.failed"; readonly attempt: number }
   | { readonly type: "disposed" }
@@ -71,6 +72,19 @@ export function transitionContextUsage(state: ContextUsageState, event: ContextU
     return {
       state: kept ? { ...loading, usage: kept } : loading,
       effects: [...abort, { type: "usage.fetch", attempt, sessionID: event.target.sessionID }],
+    }
+  }
+
+  // A changed setting changes the usage of the same history: read it again, keeping the last one meanwhile.
+  if (event.type === "usage.refresh") {
+    if (state.status === "idle") return { state, effects: [] }
+    const attempt = state.issued + 1
+    const loading = { status: "loading", issued: attempt, target: state.target } as const
+    const kept = state.status === "failed" ? undefined : state.usage
+
+    return {
+      state: kept ? { ...loading, usage: kept } : loading,
+      effects: [...abort, { type: "usage.fetch", attempt, sessionID: state.target.sessionID }],
     }
   }
 
@@ -144,4 +158,138 @@ export function transitionCompact(state: CompactState, event: CompactEvent): Com
 
 export function selectCompacting(state: CompactState) {
   return state.status === "requesting"
+}
+
+// --- Automatic compaction setting ---
+
+/** The share of the window, in percent, at which automatic compaction starts: the server's default, and the panel's range. */
+export const THRESHOLD = { default: 97, min: 20, max: 97 } as const
+
+/** A change to the global setting: whether compaction starts by itself, and at what share of the window. */
+export type AutoCompactChange = { readonly auto?: boolean; readonly threshold?: number }
+
+/**
+ * The panel's writes to the global config. A saved change shows until the session's usage reports it: the server
+ * applies the config a moment after the write, so the usage is read again after each of `CONFIRM_DELAYS` in turn.
+ */
+export type AutoCompactState =
+  | { readonly status: "idle"; readonly issued: number }
+  | { readonly status: "saving"; readonly issued: number; readonly change: AutoCompactChange }
+  | {
+      readonly status: "confirming"
+      readonly issued: number
+      readonly change: AutoCompactChange
+      readonly tries: number
+    }
+  | { readonly status: "disposed" }
+
+export type AutoCompactEvent =
+  | { readonly type: "setting.changed"; readonly change: AutoCompactChange }
+  | { readonly type: "setting.saved"; readonly attempt: number }
+  | { readonly type: "setting.failed"; readonly attempt: number; readonly message?: string }
+  | { readonly type: "usage.loaded"; readonly usage: SessionContextUsageInfo }
+  | { readonly type: "check.due"; readonly attempt: number }
+  | { readonly type: "disposed" }
+
+export type AutoCompactEffect =
+  | { readonly type: "setting.write"; readonly attempt: number; readonly change: AutoCompactChange }
+  | { readonly type: "check.schedule"; readonly attempt: number; readonly delay: number }
+  | { readonly type: "check.cancel" }
+  | { readonly type: "usage.refresh" }
+  | { readonly type: "toast.setting-failed"; readonly message?: string }
+
+export type AutoCompactTransition = { readonly state: AutoCompactState; readonly effects: readonly AutoCompactEffect[] }
+
+/** How long after a write the usage is read again while it does not show the change yet. */
+export const CONFIRM_DELAYS = [250, 750, 2_000] as const
+
+export function createAutoCompactState(): AutoCompactState {
+  return { status: "idle", issued: 0 }
+}
+
+/** A threshold the panel can write: a whole percent within `THRESHOLD`, or undefined for a value that is not a number. */
+export function clampThreshold(value: number) {
+  if (!Number.isFinite(value)) return
+
+  return Math.min(THRESHOLD.max, Math.max(THRESHOLD.min, Math.round(value)))
+}
+
+/** The threshold the usage reports, in percent of the window; undefined when the window is unknown. */
+export function usageThreshold(usage: SessionContextUsageInfo) {
+  if (usage.threshold === undefined || !usage.window) return
+
+  return Math.round((usage.threshold / usage.window) * 100)
+}
+
+export function transitionAutoCompact(state: AutoCompactState, event: AutoCompactEvent): AutoCompactTransition {
+  if (state.status === "disposed") return { state, effects: [] }
+  const cancel = state.status === "confirming" ? [{ type: "check.cancel" } as const] : []
+
+  if (event.type === "disposed") return { state: { status: "disposed" }, effects: cancel }
+
+  if (event.type === "setting.changed") {
+    const threshold = event.change.threshold === undefined ? undefined : clampThreshold(event.change.threshold)
+
+    if (event.change.threshold !== undefined && threshold === undefined) return { state, effects: [] }
+    const written = threshold === undefined ? event.change : { ...event.change, threshold }
+    // A newer change supersedes one still on its way, whose result is then ignored by attempt; both show meanwhile.
+    const pending: AutoCompactChange = state.status === "idle" ? {} : state.change
+    const attempt = state.issued + 1
+
+    return {
+      state: { status: "saving", issued: attempt, change: { ...pending, ...written } },
+      effects: [...cancel, { type: "setting.write", attempt, change: written }],
+    }
+  }
+
+  if (event.type === "usage.loaded") {
+    if (state.status !== "confirming" || !shows(event.usage, state.change)) return { state, effects: [] }
+
+    return { state: { status: "idle", issued: state.issued }, effects: cancel }
+  }
+
+  if (event.type === "check.due") {
+    if (state.status !== "confirming" || event.attempt !== state.issued) return { state, effects: [] }
+    const delay = CONFIRM_DELAYS[state.tries]
+
+    // The last read did not show it, e.g. a project config overrides the global one: show what the server reports.
+    if (delay === undefined)
+      return { state: { status: "idle", issued: state.issued }, effects: [{ type: "usage.refresh" }] }
+
+    return {
+      state: { ...state, tries: state.tries + 1 },
+      effects: [{ type: "usage.refresh" }, { type: "check.schedule", attempt: state.issued, delay }],
+    }
+  }
+
+  if (state.status !== "saving" || event.attempt !== state.issued) return { state, effects: [] }
+
+  if (event.type === "setting.saved") {
+    return {
+      state: { status: "confirming", issued: state.issued, change: state.change, tries: 1 },
+      effects: [{ type: "check.schedule", attempt: state.issued, delay: CONFIRM_DELAYS[0] }],
+    }
+  }
+
+  return {
+    state: { status: "idle", issued: state.issued },
+    effects: [{ type: "toast.setting-failed", message: event.message }, { type: "usage.refresh" }],
+  }
+}
+
+/** The setting to show: a change not yet reported by the usage, else the usage's own. */
+export function selectAutoCompact(state: AutoCompactState, usage: SessionContextUsageInfo) {
+  const change: AutoCompactChange = state.status === "saving" || state.status === "confirming" ? state.change : {}
+
+  return {
+    auto: change.auto ?? usage.auto,
+    threshold: change.threshold ?? usageThreshold(usage) ?? THRESHOLD.default,
+  }
+}
+
+function shows(usage: SessionContextUsageInfo, change: AutoCompactChange) {
+  if (change.auto !== undefined && usage.auto !== change.auto) return false
+  const threshold = usageThreshold(usage)
+
+  return change.threshold === undefined || threshold === undefined || threshold === change.threshold
 }

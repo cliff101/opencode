@@ -615,8 +615,19 @@ export const node = configured()
 
 function applyPatch(text: string, patch: Patch) {
   const withShell = patch.shell !== undefined ? editConfigJson(text, ["shell"], patch.shell ?? undefined) : text
-  if (patch.agents?.title?.model === undefined) return withShell
-  return applyTitleModelPatch(withShell, patch.agents.title.model)
+  const withCompaction = patch.compaction ? applyCompactionPatch(withShell, patch.compaction) : withShell
+  if (patch.agents?.title?.model === undefined) return withCompaction
+  return applyTitleModelPatch(withCompaction, patch.agents.title.model)
+}
+
+function applyCompactionPatch(text: string, patch: NonNullable<Patch["compaction"]>) {
+  const edited = (["auto", "buffer"] as const)
+    .filter((key) => patch[key] !== undefined)
+    .reduce((result, key) => editConfigJson(result, ["compaction", key], patch[key] ?? undefined), text)
+  // Clearing the last setting leaves no empty `compaction` behind.
+  const parsed: unknown = parse(edited, [], { allowTrailingComma: true })
+  if (!isRecord(parsed) || !isRecord(parsed.compaction) || Object.keys(parsed.compaction).length > 0) return edited
+  return editConfigJson(edited, ["compaction"], undefined)
 }
 
 function applyTitleModelPatch(text: string, model: string | null) {

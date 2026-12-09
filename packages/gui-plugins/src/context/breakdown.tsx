@@ -1,17 +1,26 @@
 import { createMemo, createSignal, For, onCleanup, Show } from "solid-js"
 import { Button } from "@opencode/ui/button"
 import { Loader } from "@opencode/ui/loader"
+import { Select } from "@opencode/ui/select"
+import { TextInput } from "@opencode/ui/text-input"
 import { showToast } from "@opencode/ui/toast"
 import { useI18n } from "@opencode/ui/context/i18n"
 import type { SessionContextUsageInfo, SessionMessageInfo } from "@opencode/client/promise"
 import { createKeyed, usePlugin, type MountedSession } from "@opencode/plugin/gui"
 import {
+  clampThreshold,
+  createAutoCompactState,
   createCompactState,
   createContextUsageState,
+  selectAutoCompact,
   selectCompacting,
   selectContextUsage,
+  THRESHOLD,
+  transitionAutoCompact,
   transitionCompact,
   transitionContextUsage,
+  type AutoCompactEffect,
+  type AutoCompactEvent,
   type CompactEffect,
   type CompactEvent,
   type ContextUsageEffect,
@@ -32,6 +41,8 @@ const COLORS: Readonly<Record<Section, string>> = {
 }
 
 const BUFFER = "repeating-linear-gradient(135deg, var(--v2-icon-icon-muted) 0 2px, transparent 2px 5px)"
+
+const MODES = ["off", "auto"] as const
 
 function Swatch(props: { fill: string; hatched?: boolean }) {
   return (
@@ -60,7 +71,9 @@ export function SessionContextBreakdown(props: { session: MountedSession; messag
 
   const [usageState, setUsageState] = createSignal(createContextUsageState())
   const [compactState, setCompactState] = createSignal(createCompactState())
+  const [autoState, setAutoState] = createSignal(createAutoCompactState())
   const requests = new Map<number, AbortController>()
+  let check: ReturnType<typeof setTimeout> | undefined
 
   const dispatchUsage = (event: ContextUsageEvent) => {
     const next = transitionContextUsage(usageState(), event)
@@ -86,10 +99,64 @@ export function SessionContextBreakdown(props: { session: MountedSession; messag
       api.experimental.session.context.usage({ sessionID: effect.sessionID }, { signal: controller.signal }),
     )
       .then(
-        (usage) => dispatchUsage({ type: "usage.loaded", attempt: effect.attempt, usage }),
+        (usage) => {
+          dispatchUsage({ type: "usage.loaded", attempt: effect.attempt, usage })
+
+          // Only the usage the panel took can confirm a setting; an outdated read is dropped by attempt.
+          if (selectContextUsage(usageState()) === usage) dispatchAuto({ type: "usage.loaded", usage })
+        },
         () => dispatchUsage({ type: "usage.failed", attempt: effect.attempt }),
       )
       .finally(() => requests.delete(effect.attempt))
+  }
+
+  const dispatchAuto = (event: AutoCompactEvent) => {
+    const next = transitionAutoCompact(autoState(), event)
+
+    setAutoState(next.state)
+    next.effects.forEach(runAuto)
+  }
+
+  const runAuto = (effect: AutoCompactEffect) => {
+    if (effect.type === "usage.refresh") return dispatchUsage({ type: "usage.refresh" })
+
+    if (effect.type === "toast.setting-failed") {
+      return void showToast({
+        variant: "error",
+        title: ctx.t("breakdown.settingFailed"),
+        description: effect.message,
+      })
+    }
+
+    if (effect.type === "check.cancel") {
+      clearTimeout(check)
+      check = undefined
+
+      return
+    }
+
+    if (effect.type === "check.schedule") {
+      check = setTimeout(() => dispatchAuto({ type: "check.due", attempt: effect.attempt }), effect.delay)
+
+      return
+    }
+
+    // The global config holds the setting; a threshold is written as the share of the window kept free.
+    const compaction = {
+      auto: effect.change.auto,
+      buffer: effect.change.threshold === undefined ? undefined : `${100 - effect.change.threshold}%`,
+    }
+
+    const api = props.session.server.client
+    void Promise.try(() => api.experimental.config.update({ compaction })).then(
+      () => dispatchAuto({ type: "setting.saved", attempt: effect.attempt }),
+      (cause: Error | undefined) =>
+        dispatchAuto({
+          type: "setting.failed",
+          attempt: effect.attempt,
+          message: cause instanceof Error ? cause.message : undefined,
+        }),
+    )
   }
 
   const dispatchCompact = (event: CompactEvent) => {
@@ -145,6 +212,7 @@ export function SessionContextBreakdown(props: { session: MountedSession; messag
   onCleanup(() => {
     dispatchUsage({ type: "disposed" })
     dispatchCompact({ type: "disposed" })
+    dispatchAuto({ type: "disposed" })
   })
 
   const tokens = createMemo(
@@ -168,8 +236,17 @@ export function SessionContextBreakdown(props: { session: MountedSession; messag
       buffer,
       free: Math.max(0, usage.window - usage.used - buffer),
       until: usage.auto && usage.threshold !== undefined ? Math.max(0, usage.threshold - usage.used) : undefined,
+      setting: selectAutoCompact(autoState(), usage),
     }
   })
+
+  const changeThreshold = (input: HTMLInputElement, current: number) => {
+    const threshold = clampThreshold(input.valueAsNumber) ?? current
+    // The field shows what is written, also when it was out of range or the same value again.
+    input.value = String(threshold)
+
+    if (threshold !== current) dispatchAuto({ type: "setting.changed", change: { threshold } })
+  }
 
   const label = (key: Section) => ctx.t(`breakdown.section.${key}`)
 
@@ -243,6 +320,45 @@ export function SessionContextBreakdown(props: { session: MountedSession; messag
                 tokens={tokens().format(current().free)}
                 share={percent().format(current().share(current().free) / 100)}
               />
+            </Show>
+          </div>
+
+          <div class="flex flex-col gap-1.5">
+            <div class="flex items-center justify-between gap-2 text-12-regular">
+              <div class="text-text-base">{ctx.t("breakdown.autoCompact")}</div>
+              <Select
+                appearance="inline"
+                options={[...MODES]}
+                current={current().setting.auto ? "auto" : "off"}
+                label={(mode) => ctx.t(`breakdown.autoCompact.${mode}`)}
+                placement="bottom-end"
+                gutter={6}
+                onSelect={(mode) => {
+                  if (mode && (mode === "auto") !== current().setting.auto)
+                    dispatchAuto({ type: "setting.changed", change: { auto: mode === "auto" } })
+                }}
+              />
+            </div>
+            <Show when={current().setting.auto}>
+              <div class="flex items-center justify-between gap-2 text-12-regular">
+                <div class="text-text-base">{ctx.t("breakdown.threshold")}</div>
+                <TextInput
+                  class="w-16"
+                  appearance="small"
+                  type="number"
+                  numeric
+                  min={THRESHOLD.min}
+                  max={THRESHOLD.max}
+                  step={1}
+                  value={current().setting.threshold}
+                  trailing="%"
+                  aria-label={ctx.t("breakdown.threshold")}
+                  onChange={(event) => changeThreshold(event.currentTarget, current().setting.threshold)}
+                />
+              </div>
+              <div class="text-11-regular text-text-weak">
+                {ctx.t("breakdown.thresholdHint", { min: THRESHOLD.min, max: THRESHOLD.max })}
+              </div>
             </Show>
           </div>
 

@@ -81,7 +81,7 @@ Dodaj `compaction` do dowolnego [pliku konfiguracji OpenCode](/config):
 | `auto` | `true` | Automatycznie kompaktuje rozmowę w pobliżu limitu kontekstu. Jeśli dostawca odrzuci zbyt długie żądanie, OpenCode wykona jedną próbę ponowienia po kompaktowaniu. Ręczne kompaktowanie zawsze działa. |
 | `background` | `true` | Zapisz podsumowanie z wyprzedzeniem, aby automatyczne kompaktowanie nie musiało na nie czekać. Zobacz [Kompaktowanie w tle](#background-compaction). |
 | `keep.tokens` | `15000` | Przybliżona liczba tokenów ostatniej części rozmowy zachowywanej obok podsumowania. Większe wartości pozwalają zachować więcej szczegółów, ale zostawiają mniej miejsca na dalszą pracę. |
-| `buffer` | `"15%"`, co najmniej 16k | Część okna kontekstu modelu, która ma pozostać wolna. Automatyczne kompaktowanie zaczyna się, gdy rozmowa wypełni pozostałą część okna. Im większy bufor, tym wcześniej zaczyna się kompaktowanie. |
+| `buffer` | `"3%"` | Część okna kontekstu modelu, która ma pozostać wolna. Automatyczne kompaktowanie zaczyna się, gdy rozmowa wypełni pozostałą część okna. Im większy bufor, tym wcześniej zaczyna się kompaktowanie. |
 
 `keep.tokens` przyjmuje nieujemną liczbę całkowitą.
 

@@ -85,7 +85,7 @@ Füge `compaction` zu einer beliebigen [OpenCode-Konfigurationsdatei](/config) h
 | `auto` | `true` | Kompaktiert automatisch nahe dem Kontextlimit. Lehnt ein Anbieter eine zu lange Anfrage ab, kompaktiert OpenCode und sendet sie einmal erneut. Manuelle Compaction funktioniert immer. |
 | `background` | `true` | Schreibt die Zusammenfassung vorab, damit die automatische Compaction nicht darauf warten muss. Siehe [Hintergrund-Compaction](#background-compaction). |
 | `keep.tokens` | `15000` | Ungefähre jüngste Unterhaltung, die neben der Zusammenfassung behalten wird. Größere Werte bewahren mehr Details, lassen aber weniger Raum für neue Arbeit. |
-| `buffer` | `"15%"`, mindestens 16k | Anteil des Kontextfensters des Modells, der frei bleibt. Automatische Compaction startet, sobald die Unterhaltung den Rest erreicht. Größere Werte kompaktieren früher. |
+| `buffer` | `"3%"` | Anteil des Kontextfensters des Modells, der frei bleibt. Automatische Compaction startet, sobald die Unterhaltung den Rest erreicht. Größere Werte kompaktieren früher. |
 
 `keep.tokens` akzeptiert eine nicht negative Ganzzahl.
 

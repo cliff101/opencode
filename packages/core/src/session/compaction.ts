@@ -44,7 +44,7 @@ import { SessionUsage } from "./usage.js"
 
 export type Settings = {
   auto: boolean
-  /** Room kept free below the model's limits before compacting: a share such as "20%", or tokens. Unset keeps 15%, and at least 16k, free. */
+  /** Room kept free below the model's limits before compacting: a share such as "20%", or tokens. Unset keeps 3% free. */
   buffer?: number | string
   /** Tokens of recent conversation kept verbatim beside the summary. */
   keep: number
@@ -128,12 +128,15 @@ type Precomputed = {
 const NOTHING_TO_COMPACT: Failure = { error: { type: "compaction.unavailable", message: "Nothing to compact yet" } }
 /** After each "too long" rejection, the next attempt aims at this share of the first rejected request's size. */
 const SHRINK_STEPS = [0.85, 0.7, 0.5, 0.35]
-// The least of the window kept free for the last reply before compaction and for the summary itself.
+/** Room kept free before automatic compaction when `buffer` is unset: it starts at 97% of the window. */
+const DEFAULT_BUFFER = "3%"
+// The least of the window a summary request leaves free for the summary.
 const RESERVE_MIN = 16_000
 /**
- * Share of the window kept free before automatic compaction. Above `RESERVE_MIN`, the margin between it and
- * `summaryRoom` absorbs a large step past the trigger, so the whole conversation still goes out unchanged and reuses
- * the cache. Single steps grew by up to ~22k tokens at p99 in real sessions.
+ * Share of the window a summary request leaves free for the summary, or `RESERVE_MIN` when that is more. Above
+ * `RESERVE_MIN`, the margin between it and `summaryRoom` absorbs a large step past a threshold at the same size, so the
+ * whole conversation still goes out unchanged and reuses the cache. Single steps grew by up to ~22k tokens at p99 in
+ * real sessions.
  */
 const RESERVE_SHARE = 0.15
 /** A common window size, assumed for the compaction request when the model's window is unknown. */
@@ -302,11 +305,11 @@ export const layer = Layer.effect(
             })
             .pipe(Effect.orElseSucceed(() => undefined)))) ??
         context.model
-      const ceiling = calculateCeiling(model.limit, buffer)
+      const ceiling = requestCeiling(model.limit, buffer)
       // An unknown window never triggers auto compaction, but the compaction request still needs a size to aim for.
       const cap = Number.isFinite(ceiling)
         ? ceiling
-        : calculateCeiling({ ...model.limit, context: UNKNOWN_WINDOW }, buffer)
+        : requestCeiling({ ...model.limit, context: UNKNOWN_WINDOW }, buffer)
       return { context: model === context.model ? context : { ...context, model }, cap }
     })
 
@@ -563,8 +566,9 @@ export const layer = Layer.effect(
       // Automatic compaction starts past the ceiling, so the whole conversation is sent unchanged while the window can
       // still fit the summary. Below that, the history before the tail is sent instead, as before: unchanged when it fits,
       // which still reuses the cache for that shorter prefix, and as text otherwise. Dropping exchanges to make room
-      // for the tail would leave them in neither the summary nor the tail. Where 15% of the window is under
-      // `RESERVE_MIN`, the ceiling equals `summaryRoom`, so automatic compaction always takes this fallback.
+      // for the tail would leave them in neither the summary nor the tail. Where the room kept free before automatic
+      // compaction is under `RESERVE_MIN`, as 3% of any window under about 533k is, it starts past `summaryRoom`
+      // and so always takes this fallback.
       const fit =
         trigger.reason === "overflow"
           ? budget
@@ -1266,19 +1270,31 @@ export const usage = (
   }
 }
 
-/**
- * The largest request the model takes while leaving room for its reply: `RESERVE_SHARE` of the window, or
- * `RESERVE_MIN` when that is more. A summary request that must be shrunk is aimed at the same size. A window too small
- * to give up `RESERVE_MIN` keeps `RESERVE_SHARE`.
- */
+/** The prompt size that starts automatic compaction: the window less `buffer`, or less `DEFAULT_BUFFER` when unset. */
 const calculateCeiling = (limit: SessionContext.Loaded["model"]["limit"], buffer: Settings["buffer"]) => {
   // With no window at all, only a provider rejection can limit the request.
   const window = inputWindow(limit)
   if (window <= 0) return Number.POSITIVE_INFINITY
-  const tokens = typeof buffer === "string" ? Math.round((window * Number.parseFloat(buffer)) / 100) : buffer
+  const room = (value: number | string) =>
+    typeof value === "string" ? Math.round((window * Number.parseFloat(value)) / 100) : value
+  const tokens = buffer === undefined ? undefined : room(buffer)
   // A buffer that leaves no room, such as one set for a larger model, is ignored.
   if (tokens !== undefined && tokens < window) return window - tokens
-  return window - Math.max(Math.floor(window * RESERVE_SHARE), window >= 2 * RESERVE_MIN ? RESERVE_MIN : 0)
+  return window - room(DEFAULT_BUFFER)
+}
+
+/**
+ * The largest summary request: the size that starts automatic compaction, but no more than leaves `RESERVE_SHARE` of
+ * the window, or `RESERVE_MIN` when that is more, for the summary. A summary request that must be shrunk is aimed at
+ * the same size. A window too small to give up `RESERVE_MIN` keeps `RESERVE_SHARE`.
+ */
+const requestCeiling = (limit: SessionContext.Loaded["model"]["limit"], buffer: Settings["buffer"]) => {
+  const window = inputWindow(limit)
+  if (window <= 0) return Number.POSITIVE_INFINITY
+  return Math.min(
+    calculateCeiling(limit, buffer),
+    window - Math.max(Math.floor(window * RESERVE_SHARE), window >= 2 * RESERVE_MIN ? RESERVE_MIN : 0),
+  )
 }
 
 /**

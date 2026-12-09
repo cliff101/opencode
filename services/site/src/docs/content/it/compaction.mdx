@@ -84,7 +84,7 @@ Aggiungi `compaction` a qualsiasi [file di configurazione di OpenCode](/config):
 | `auto` | `true` | Compatta automaticamente vicino al limite di contesto e recupera una volta quando un provider rifiuta una richiesta perché troppo lunga. La compattazione manuale funziona sempre. |
 | `background` | `true` | Scrive il riassunto in anticipo, così la compattazione automatica non deve aspettarlo. Vedi [Compattazione in background](#background-compaction). |
 | `keep.tokens` | `15000` | Quantità indicativa di conversazione recente da conservare oltre al riassunto. Valori più alti conservano più dettagli ma lasciano meno spazio al nuovo lavoro. |
-| `buffer` | `"15%"`, almeno 16k | Quota della finestra di contesto del modello da lasciare libera. La compattazione automatica scatta quando la conversazione occupa tutto lo spazio rimanente. Valori più alti anticipano la compattazione. |
+| `buffer` | `"3%"` | Quota della finestra di contesto del modello da lasciare libera. La compattazione automatica scatta quando la conversazione occupa tutto lo spazio rimanente. Valori più alti anticipano la compattazione. |
 
 `keep.tokens` accetta un intero non negativo.
 

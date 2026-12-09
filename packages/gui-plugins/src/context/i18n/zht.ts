@@ -41,6 +41,12 @@ export default {
   "breakdown.autoOff": "自動壓縮已關閉",
   "breakdown.compact": "壓縮工作階段",
   "breakdown.compactFailed": "壓縮工作階段失敗",
+  "breakdown.autoCompact": "自動壓縮",
+  "breakdown.autoCompact.off": "關閉",
+  "breakdown.autoCompact.auto": "自動",
+  "breakdown.threshold": "壓縮門檻",
+  "breakdown.thresholdHint": "上下文視窗的 {{min}}% 到 {{max}}%。越低越早摘要較舊的訊息，留出更多空間。",
+  "breakdown.settingFailed": "無法儲存自動壓縮設定",
   "breakdown.estimated": "各部分依下一次請求的文字估算。",
   "breakdown.unavailable": "無法取得此工作階段的上下文用量。",
 }

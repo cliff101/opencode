@@ -99,6 +99,55 @@ it.live("updates the global shell without replacing unrelated JSONC", () =>
   }),
 )
 
+it.live("updates and clears global compaction settings without replacing unrelated JSONC", () =>
+  Effect.gen(function* () {
+    const tmp = yield* Effect.acquireDisposable(Effect.promise(() => tmpdir("opencode-config-compaction-")))
+    const global = path.join(tmp.path, "global")
+    const config = path.join(global, "opencode.jsonc")
+    yield* Effect.promise(() => fs.mkdir(global, { recursive: true }))
+    yield* Effect.promise(() =>
+      fs.writeFile(
+        config,
+        `{
+  // keep this comment
+  "model": "provider/model"
+}
+`,
+      ),
+    )
+    const server = yield* startServer(global)
+    const patch = (body: unknown) =>
+      Effect.promise(() =>
+        fetch(new URL("/api/experimental/config", server.base), {
+          method: "PATCH",
+          headers: { ...server.headers, "content-type": "application/json" },
+          body: JSON.stringify(body),
+        }),
+      )
+    const read = Effect.promise(() => fs.readFile(config, "utf8"))
+
+    expect((yield* patch({ compaction: { auto: true, buffer: "10%" } })).status).toBe(204)
+    const updated = yield* read
+    expect(updated).toContain("// keep this comment")
+    expect(updated).toContain('"model": "provider/model"')
+    expect(updated).toContain('"auto": true')
+    expect(updated).toContain('"buffer": "10%"')
+
+    // Turning automatic compaction off keeps the threshold for when it is turned back on.
+    expect((yield* patch({ compaction: { auto: false } })).status).toBe(204)
+    const off = yield* read
+    expect(off).toContain('"auto": false')
+    expect(off).toContain('"buffer": "10%"')
+
+    expect((yield* patch({ compaction: { buffer: "a lot" } })).status).toBe(400)
+
+    expect((yield* patch({ compaction: { auto: null, buffer: null } })).status).toBe(204)
+    const cleared = yield* read
+    expect(cleared).toContain("// keep this comment")
+    expect(cleared).not.toContain("compaction")
+  }),
+)
+
 it.live("updates and clears the global title agent model without replacing unrelated JSONC", () =>
   Effect.gen(function* () {
     const tmp = yield* Effect.acquireDisposable(Effect.promise(() => tmpdir("opencode-config-title-model-")))

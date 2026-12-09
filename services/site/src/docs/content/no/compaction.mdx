@@ -86,7 +86,7 @@ Legg til `compaction` i en hvilken som helst [OpenCode-konfigurasjonsfil](/confi
 | `auto` | `true` | Komprimer automatisk nær kontekstgrensen, og gjenopprett én gang når en leverandør avviser en forespørsel som for lang. Manuell komprimering virker alltid. |
 | `background` | `true` | Skriv sammendraget på forhånd, slik at automatisk komprimering ikke venter på det. Se [Bakgrunnskomprimering](#background-compaction). |
 | `keep.tokens` | `15000` | Omtrent hvor mange tokens fra den nyeste delen av samtalen som beholdes sammen med sammendraget. Høyere verdier bevarer flere detaljer, men gir mindre plass til nytt arbeid. |
-| `buffer` | `"15%"`, minst 16k | Andel av modellens kontekstvindu som holdes ledig. Automatisk komprimering starter når samtalen fyller resten av vinduet. Høyere verdier gir tidligere komprimering. |
+| `buffer` | `"3%"` | Andel av modellens kontekstvindu som holdes ledig. Automatisk komprimering starter når samtalen fyller resten av vinduet. Høyere verdier gir tidligere komprimering. |
 
 `keep.tokens` godtar et ikke-negativt heltall.
 
