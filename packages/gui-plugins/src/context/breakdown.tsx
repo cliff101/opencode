@@ -173,6 +173,9 @@ export function SessionContextBreakdown(props: { session: MountedSession; messag
 
   const label = (key: Section) => ctx.t(`breakdown.section.${key}`)
 
+  // The /compact command's rule: a session with no user message yet has nothing to compact.
+  const compactable = createMemo(() => props.messages.some((message) => message.type === "user"))
+
   return (
     <Show
       when={view()}
@@ -253,7 +256,7 @@ export function SessionContextBreakdown(props: { session: MountedSession; messag
               size="small"
               variant="ghost"
               class="gap-1.5 px-2 text-text-weak hover:text-text-base"
-              disabled={!props.session.id || selectCompacting(compactState())}
+              disabled={!props.session.id || !compactable() || selectCompacting(compactState())}
               onClick={() => {
                 if (props.session.id) dispatchCompact({ type: "compact.requested", sessionID: props.session.id })
               }}
