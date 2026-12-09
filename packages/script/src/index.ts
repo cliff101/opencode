@@ -26,6 +26,9 @@ const CHANNEL = await (async () => {
   if (env.OPENCODE_VERSION && !env.OPENCODE_VERSION.startsWith("0.0.0-")) return "latest"
   const branch = await $`git branch --show-current`.text().then((x) => x.trim())
   if (!branch) return "detached"
+  // This fork's main branch takes the place of upstream's dev, so it builds as the dev channel: the same flags,
+  // service file and port.
+  if (branch === "main") return "dev"
   const channel = branch.replace(/[^a-zA-Z0-9._-]/g, "-")
   if (/^[a-zA-Z0-9]/.test(channel)) return channel
   return `branch-${channel}`
