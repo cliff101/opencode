@@ -82,6 +82,73 @@ brew install --cask opencode-desktop
 
 The install script installs OpenCode to `$HOME/.opencode/bin`.
 
+### Local and custom model servers
+
+OpenCode lists the models of model servers running on this machine at their default addresses:
+
+| Server    | Default address          |
+| --------- | ------------------------ |
+| LM Studio | `http://127.0.0.1:1234`  |
+| Ollama    | `http://127.0.0.1:11434` |
+| vLLM      | `http://127.0.0.1:8000`  |
+| llama.cpp | `http://127.0.0.1:8080`  |
+| SGLang    | `http://127.0.0.1:30000` |
+
+#### LM Studio
+
+1. Start LM Studio's server: **Developer** → **Start Server**, or `lms server start`.
+2. Its models appear in the model picker under **LM Studio**, which is also listed under **Popular** in **Integrations**.
+3. When LM Studio lists reasoning options for a model, the model offers them as variants, sent as `reasoning_effort`.
+
+To use LM Studio at another address, such as on another computer (turn on **Serve on Local Network** in LM Studio there):
+
+1. Open **Integrations** (command palette → **Connect an integration**) and choose **LM Studio**.
+2. Choose how to connect:
+   - **Server without an API key**: enter its **Server URL**, such as `http://192.168.1.20:1234`.
+   - **API key**: for a server that requires a key. **Server URL** is optional; empty means `http://127.0.0.1:1234`.
+3. The address alone is enough; OpenCode adds `/v1`. A URL saved with the connection takes precedence over the config file.
+
+Ollama, vLLM, llama.cpp and SGLang connect the same way. The address can also go in `opencode.jsonc`, with `/v1`:
+
+```jsonc
+{
+  "providers": {
+    "lmstudio": { "settings": { "baseURL": "http://192.168.1.20:1234/v1" } },
+  },
+}
+```
+
+#### Any OpenAI-compatible server (custom URL)
+
+Add any other server that speaks the OpenAI Chat Completions API as a provider in `opencode.jsonc`:
+
+```jsonc
+{
+  "providers": {
+    "my-server": {
+      "name": "My Server",
+      "package": "@opencode/ai/providers/openai-compatible",
+      "settings": { "baseURL": "http://127.0.0.1:1235/v1" },
+    },
+  },
+}
+```
+
+- `baseURL` includes the API path, such as `/v1`.
+- OpenCode reads the server's `/v1/models` and lists its chat models as `my-server/<model id>`, with the context length
+  the listing gives (`context_length`, `context_window`, `max_context_length` or `max_model_len`). Embedding, image and
+  audio models are left out.
+- Models you add under `models` keep the settings you give them.
+- For a server that needs a key, add `"apiKey"` to `settings`, or name the environment variable that holds it with
+  `"env": ["MY_SERVER_API_KEY"]`. It is sent as `Authorization: Bearer <key>`; without one, no `Authorization` header
+  is sent.
+- For a server with the OpenAI Responses API, use `@opencode/ai/providers/openai-compatible/responses`.
+
+> [!NOTE]
+> Connecting by URL, finding llama.cpp and SGLang, LM Studio's reasoning variants and listing a custom server's models
+> need the `model_discovery` flag. It is on in local and dev builds; in a release build, set
+> `"experimental": { "model_discovery": true }` or `OPENCODE_FLAGS=model_discovery`.
+
 ### Agents
 
 OpenCode includes two built-in agents you can switch between with the `Tab` key.

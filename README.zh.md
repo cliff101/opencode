@@ -82,6 +82,71 @@ brew install --cask opencode-desktop
 
 安装脚本将 OpenCode 安装到 `$HOME/.opencode/bin`。
 
+### 本地与自定义模型服务器
+
+在这台电脑上、以默认地址运行的模型服务器，OpenCode 会自动列出它们的模型：
+
+| 服务器    | 默认地址                 |
+| --------- | ------------------------ |
+| LM Studio | `http://127.0.0.1:1234`  |
+| Ollama    | `http://127.0.0.1:11434` |
+| vLLM      | `http://127.0.0.1:8000`  |
+| llama.cpp | `http://127.0.0.1:8080`  |
+| SGLang    | `http://127.0.0.1:30000` |
+
+#### LM Studio
+
+1. 启动 LM Studio 的服务器：**Developer** → **Start Server**，或运行 `lms server start`。
+2. 模型会出现在模型选择器的 **LM Studio** 下；**集成**对话框的**热门**也列有 LM Studio。
+3. LM Studio 为某个模型列出推理选项时，该模型会把它们作为变体提供，所选的值以 `reasoning_effort` 发送。
+
+要连接其他地址的 LM Studio（例如另一台电脑，该电脑的 LM Studio 要开启 **Serve on Local Network**）：
+
+1. 打开**集成**对话框（命令面板 → **连接提供商**），选择 **LM Studio**。
+2. 选择连接方式：
+   - **Server without an API key**：在 **Server URL** 填入地址，例如 `http://192.168.1.20:1234`。
+   - **API key**：服务器要求密钥时使用。**Server URL** 可留空，留空即 `http://127.0.0.1:1234`。
+3. 只填主机和端口即可，OpenCode 会自动加上 `/v1`。连接时保存的地址优先于配置文件。
+
+Ollama、vLLM、llama.cpp 与 SGLang 的连接方式相同。地址也可以写在 `opencode.jsonc`，这时要包含 `/v1`：
+
+```jsonc
+{
+  "providers": {
+    "lmstudio": { "settings": { "baseURL": "http://192.168.1.20:1234/v1" } },
+  },
+}
+```
+
+#### 任意 OpenAI 兼容服务器（自定义地址）
+
+其他支持 OpenAI Chat Completions API 的服务器，在 `opencode.jsonc` 中添加为一个提供商：
+
+```jsonc
+{
+  "providers": {
+    "my-server": {
+      "name": "My Server",
+      "package": "@opencode/ai/providers/openai-compatible",
+      "settings": { "baseURL": "http://127.0.0.1:1235/v1" },
+    },
+  },
+}
+```
+
+- `baseURL` 要包含 API 路径，例如 `/v1`。
+- OpenCode 会读取服务器的 `/v1/models`，把其中的对话模型列为 `my-server/<模型 ID>`，上下文长度取自列表的
+  `context_length`、`context_window`、`max_context_length` 或 `max_model_len`。嵌入、图像与音频模型不会列出。
+- 你在 `models` 下自行添加的模型，会保留你给的设置。
+- 服务器需要密钥时，在 `settings` 加上 `"apiKey"`，或用 `"env": ["MY_SERVER_API_KEY"]` 指定存放密钥的环境变量。
+  密钥以 `Authorization: Bearer <密钥>` 发送；没有密钥时不发送 `Authorization` 标头。
+- 使用 OpenAI Responses API 的服务器，改用 `@opencode/ai/providers/openai-compatible/responses`。
+
+> [!NOTE]
+> 以地址连接、发现 llama.cpp 与 SGLang、LM Studio 的推理变体，以及列出自定义服务器的模型，都需要 `model_discovery`
+> 标志。它在本地与开发版构建中默认开启；在正式版构建中，请设置 `"experimental": { "model_discovery": true }` 或
+> `OPENCODE_FLAGS=model_discovery`。
+
 ### Agents
 
 OpenCode 内置两种 Agent，可用 `Tab` 键快速切换：
