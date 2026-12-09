@@ -13,3 +13,7 @@ export const popularProviders = [
   "vercel",
   "lmstudio",
 ]
+
+// Model servers OpenCode finds running without a saved connection. Found that way, they can still be connected at
+// another address or with a key, so the Popular lists keep them.
+export const localServers = ["lmstudio", "ollama", "vllm", "llamacpp", "sglang"]

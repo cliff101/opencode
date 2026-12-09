@@ -6,6 +6,7 @@ import { Icon } from "@opencode/ui/icon"
 import { IconButton } from "@opencode/ui/icon-button"
 import { Menu } from "@opencode/ui/menu"
 import { showToast } from "@/shell/notifications/toast"
+import { localServers } from "@/providers/catalog/order"
 import { popularProviders, useProviders } from "@/providers/catalog/providers"
 import { useIntegrations } from "@/providers/catalog/integrations"
 import { createEffect, createMemo, createSignal, on, untrack, type Component, For, type JSX, Show } from "solid-js"
@@ -175,6 +176,15 @@ export const SettingsProviders: Component<{
     return integrations.list().find((entry) => entry.id === id)
   }
 
+  // A local model server found running without a saved key or URL works as it is, and stays in Popular so it can
+  // still be connected at another address or with a key.
+  const detected = (id: string) =>
+    localServers.includes(id) &&
+    !integrations
+      .list()
+      .find((entry) => entry.id === id)
+      ?.connections.some((connection) => connection.type === "credential")
+
   // The list stays as it was while the dialog connects, so a new sign-in that briefly drops the
   // Console workspace providers from the catalog can't flash rows behind the dialog.
   const connect = (provider?: string) => dispatch({ type: "dialog.opened", provider, catalog: untrack(available) })
@@ -229,7 +239,7 @@ export const SettingsProviders: Component<{
       .popular()
       .filter((p) => p.id !== "opencode-go" || !!go?.connections.some((connection) => connection.type === "credential"))
       .filter((p) => {
-        if (p.id !== CONSOLE_INTEGRATION || !account) return !connectedIDs.has(p.id)
+        if (p.id !== CONSOLE_INTEGRATION || !account) return !connectedIDs.has(p.id) || detected(p.id)
 
         return account.connections.find((connection) => connection.type === "credential")?.method !== "oauth"
       })
@@ -262,6 +272,7 @@ export const SettingsProviders: Component<{
   }
 
   const type = (item: ProviderItem) => {
+    if (detected(item.id)) return language.t("settings.providers.tag.detected")
     const current = source(item)
 
     if (current === "env") return language.t("settings.providers.tag.environment")
@@ -526,7 +537,9 @@ export const SettingsProviders: Component<{
                             when={canDisconnect(item)}
                             fallback={
                               <span class="settings-provider-env-hint">
-                                {language.t("settings.providers.connected.environmentDescription")}
+                                {detected(item.id)
+                                  ? language.t("settings.providers.connected.detectedDescription")
+                                  : language.t("settings.providers.connected.environmentDescription")}
                               </span>
                             }
                           >

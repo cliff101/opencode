@@ -607,6 +607,45 @@ describe("LMStudioPlugin", () => {
     }),
   )
 
+  it.live("keeps the connection form while a running server is found and model_discovery is on", () =>
+    Effect.acquireUseRelease(
+      Effect.sync(() => {
+        const models = [
+          {
+            type: "llm",
+            key: "running-model",
+            display_name: "Running",
+            loaded_instances: [],
+            max_context_length: 8192,
+          },
+        ]
+        return Bun.serve({ port: 0, fetch: () => Response.json({ models }) })
+      }),
+      (server) =>
+        Effect.gen(function* () {
+          const integrations = yield* Integration.Service
+          const models = yield* Model.Service
+          const plugin = yield* Plugin.Service
+          yield* make(server.url.origin, "1 hour")
+            .effect(yield* PluginHost.make(plugin, "test"))
+            .pipe(Effect.provide(Flag.testLayer([], { overrides: "model_discovery" })))
+          yield* eventually(
+            models.get(Provider.ID.make("lmstudio"), Model.ID.make("running-model")),
+            (model) => model !== undefined,
+          )
+
+          // The server answers without a connection, and its integration still offers one at another address or key.
+          const integration = yield* integrations.get(Integration.ID.make("lmstudio"))
+          expect(integration?.connections ?? []).toEqual([])
+          expect(integration?.methods).toMatchObject([
+            { type: "key", label: "API key" },
+            { id: "server", type: "external", label: "Server without an API key" },
+          ])
+        }),
+      (server) => Effect.promise(() => server.stop(true)),
+    ),
+  )
+
   it.live("discovers from the server URL saved with a connection, with or without a key", () =>
     Effect.acquireUseRelease(
       Effect.sync(() => {

@@ -514,6 +514,8 @@ export const dict = {
   "settings.providers.section.popular": "熱門提供者",
   "settings.providers.tag.environment": "環境",
   "settings.providers.tag.config": "設定",
+  "settings.providers.tag.detected": "已偵測",
+  "settings.providers.connected.detectedDescription": "已偵測到執行中的伺服器",
   "settings.providers.tag.custom": "自訂",
   "settings.providers.tag.other": "其他",
   "settings.models.title": "模型",

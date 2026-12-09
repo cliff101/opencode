@@ -519,6 +519,8 @@ export const dict = {
   "settings.providers.section.popular": "热门提供商",
   "settings.providers.tag.environment": "环境",
   "settings.providers.tag.config": "配置",
+  "settings.providers.tag.detected": "已检测",
+  "settings.providers.connected.detectedDescription": "已检测到运行中的服务器",
   "settings.providers.tag.custom": "自定义",
   "settings.providers.tag.other": "其他",
 

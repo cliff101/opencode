@@ -101,8 +101,9 @@ export function createLocalProviderPlugin<Discovered>(input: {
               method: { id: serverMethod, type: "external", label: "Server without an API key", form: server(true) },
             })
           }
-          // A key connection lives on the integration (env keys only exist while it does), so keep it then.
-          if (loaded.models.length === 0 || loaded.connected) return
+          // A key connection lives on the integration (env keys only exist while it does), so keep it then. Connecting
+          // by URL keeps it too: a server found running here can still be connected at another address or with a key.
+          if (extended || loaded.models.length === 0 || loaded.connected) return
           integrations.remove(input.providerID)
         })
 
