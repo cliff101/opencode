@@ -97,7 +97,7 @@ brew install --cask opencode-desktop
 #### LM Studio
 
 1. 启动 LM Studio 的服务器：**Developer** → **Start Server**，或运行 `lms server start`。
-2. 模型会出现在模型选择器的 **LM Studio** 下；**集成**对话框的**热门**也列有 LM Studio。
+2. 已加载的模型会出现在模型选择器的 **LM Studio** 下，名称是它加载时的标识符；已下载但没有加载的模型不会列出。**集成**对话框的**热门**也列有 LM Studio。
 3. LM Studio 为某个模型列出推理选项时，该模型会把它们作为变体提供，所选的值以 `reasoning_effort` 发送。
 
 要连接其他地址的 LM Studio（例如另一台电脑，该电脑的 LM Studio 要开启 **Serve on Local Network**）：

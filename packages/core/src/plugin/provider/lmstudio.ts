@@ -8,6 +8,8 @@ const RemoteModel = Schema.Struct({
   architecture: Schema.NullOr(Schema.String).pipe(Schema.optional),
   loaded_instances: Schema.Array(
     Schema.Struct({
+      // The identifier requests name the instance by; the model's key when it was loaded under no other.
+      id: Schema.String.pipe(Schema.optional),
       config: Schema.Struct({ context_length: Schema.Int }),
     }),
   ),
@@ -29,12 +31,28 @@ export const make = createLocalProviderPlugin({
   name: "LM Studio",
   origin: "http://127.0.0.1:1234",
   stripPathSuffix: /\/(?:api\/)?v1$/,
-  discover: (client) =>
+  discover: (client, { extended }) =>
     Effect.gen(function* () {
       const response = yield* client.getJson("/api/v1/models", Response)
-      return response.models
-        .filter((model) => (model.type === "llm" || model.type === "decision") && model.key.length > 0)
-        .toSorted((a, b) => a.key.localeCompare(b.key))
+      const models = response.models.filter(
+        (model) => (model.type === "llm" || model.type === "decision") && model.key.length > 0,
+      )
+      // The listing is every downloaded model, and a request names a loaded instance. With model_discovery only the
+      // loaded instances are offered, each by its own identifier, as a server that loads nothing on demand needs.
+      const offered = extended
+        ? models.flatMap((model) =>
+            model.loaded_instances.map((instance) => {
+              const key = instance.id || model.key
+              return {
+                ...model,
+                key,
+                display_name: key === model.key ? model.display_name : key,
+                loaded_instances: [instance],
+              }
+            }),
+          )
+        : models
+      return offered.toSorted((a, b) => a.key.localeCompare(b.key))
     }),
   model: (item) => ({
     id: item.key,

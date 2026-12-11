@@ -43,10 +43,17 @@ export function createLocalProviderPlugin<Discovered>(input: {
   readonly stripPathSuffix?: RegExp
   /** Discovers only while this flag is enabled. */
   readonly flag?: Flag.Key
-  readonly discover: (client: LocalDiscoveryClient) => Effect.Effect<readonly Discovered[], unknown>
+  /** `extended` is whether the `model_discovery` flag is on. */
+  readonly discover: (
+    client: LocalDiscoveryClient,
+    options: { readonly extended: boolean },
+  ) => Effect.Effect<readonly Discovered[], unknown>
   readonly model: (item: NoInfer<Discovered>) => LocalModel
 }) {
-  const discovery = new Map<string, { checked: number; apiKey?: string; models?: readonly Discovered[] }>()
+  const discovery = new Map<
+    string,
+    { checked: number; apiKey?: string; extended?: boolean; models?: readonly Discovered[] }
+  >()
   // One lock per endpoint, so an unresponsive host does not delay discovery of another.
   const discoveryLocks = new Map<string, Semaphore.Semaphore>()
   const suffix = input.stripPathSuffix ?? /\/v1$/
@@ -161,15 +168,18 @@ export function createLocalProviderPlugin<Discovered>(input: {
               const connected = active.connection !== undefined
               const apiKey = active.credential?.type === "key" ? active.credential.key : current.apiKey
               const cached = discovery.get(current.root)
-              if (cached && cached.apiKey === apiKey && Date.now() - cached.checked < Duration.toMillis(interval))
+              const same = cached && cached.apiKey === apiKey && cached.extended === extended
+              if (cached && same && Date.now() - cached.checked < Duration.toMillis(interval))
                 return { source: current, connected, models: cached.models }
               discovery.set(current.root, {
                 checked: Date.now(),
                 apiKey,
-                models: cached && cached.apiKey === apiKey ? cached.models : undefined,
+                extended,
+                models: cached && same ? cached.models : undefined,
               })
-              const models = yield* input.discover(createClient(http, current.root, apiKey, current.endpoint))
-              discovery.set(current.root, { checked: Date.now(), apiKey, models })
+              const client = createClient(http, current.root, apiKey, current.endpoint)
+              const models = yield* input.discover(client, { extended })
+              discovery.set(current.root, { checked: Date.now(), apiKey, extended, models })
               return { source: current, connected, models }
             }),
           )

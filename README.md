@@ -97,7 +97,8 @@ OpenCode lists the models of model servers running on this machine at their defa
 #### LM Studio
 
 1. Start LM Studio's server: **Developer** → **Start Server**, or `lms server start`.
-2. Its models appear in the model picker under **LM Studio**, which is also listed under **Popular** in **Integrations**.
+2. Its loaded models appear in the model picker under **LM Studio**, each by the identifier it was loaded as; downloaded
+   models that aren't loaded are not listed. LM Studio is also listed under **Popular** in **Integrations**.
 3. When LM Studio lists reasoning options for a model, the model offers them as variants, sent as `reasoning_effort`.
 
 To use LM Studio at another address, such as on another computer (turn on **Serve on Local Network** in LM Studio there):

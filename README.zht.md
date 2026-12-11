@@ -97,7 +97,7 @@ brew install --cask opencode-desktop
 #### LM Studio
 
 1. 啟動 LM Studio 的伺服器：**Developer** → **Start Server**，或執行 `lms server start`。
-2. 模型會出現在模型選單的 **LM Studio** 底下；**整合**對話框的**熱門**也列有 LM Studio。
+2. 已載入的模型會出現在模型選單的 **LM Studio** 底下，名稱是它載入時的識別名稱；已下載但沒有載入的模型不會列出。**整合**對話框的**熱門**也列有 LM Studio。
 3. LM Studio 為某個模型列出推理選項時，該模型會把它們當成變體提供，選擇的值以 `reasoning_effort` 送出。
 
 要連到其他位址的 LM Studio（例如另一台電腦，該電腦的 LM Studio 要開啟 **Serve on Local Network**）：

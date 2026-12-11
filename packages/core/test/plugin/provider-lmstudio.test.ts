@@ -486,7 +486,7 @@ describe("LMStudioPlugin", () => {
           type: "llm",
           key,
           display_name: key,
-          loaded_instances: [],
+          loaded_instances: [{ config: { context_length: 32_768 } }],
           max_context_length: 32_768,
           capabilities: { vision: false, trained_for_tool_use: true, reasoning },
         })
@@ -538,6 +538,74 @@ describe("LMStudioPlugin", () => {
         }),
       (server) => Effect.promise(() => server.stop(true)),
     ),
+  )
+
+  it.live(
+    "offers only the loaded instances, by the identifiers requests name them by, while model_discovery is on",
+    () =>
+      Effect.acquireUseRelease(
+        Effect.sync(() =>
+          Bun.serve({
+            port: 0,
+            fetch: () =>
+              Response.json({
+                models: [
+                  {
+                    type: "llm",
+                    key: "openai-community/gpt2",
+                    display_name: "gpt2",
+                    loaded_instances: [],
+                    max_context_length: 1024,
+                  },
+                  {
+                    type: "llm",
+                    key: "Qwen/Qwen4-35B-A3B",
+                    display_name: "Qwen4-35B-A3B",
+                    loaded_instances: [{ id: "Qwen/Qwen4-35B-A3B-abliterated", config: { context_length: 1_048_576 } }],
+                    max_context_length: 1_048_576,
+                  },
+                  {
+                    type: "llm",
+                    key: "qwen/qwen3-8b",
+                    display_name: "Qwen3 8B",
+                    loaded_instances: [
+                      { id: "qwen/qwen3-8b", config: { context_length: 32_768 } },
+                      { id: "qwen/qwen3-8b:2", config: { context_length: 16_384 } },
+                    ],
+                    max_context_length: 40_960,
+                  },
+                ],
+              }),
+          }),
+        ),
+        (server) =>
+          Effect.gen(function* () {
+            const modelState = yield* Model.Service
+            const providerID = Provider.ID.make("lmstudio")
+            const plugin = yield* Plugin.Service
+            yield* make(server.url.origin, "1 hour")
+              .effect(yield* PluginHost.make(plugin, "test"))
+              .pipe(Effect.provide(Flag.testLayer([], { overrides: "model_discovery" })))
+            const loaded = yield* eventually(
+              modelState.get(providerID, Model.ID.make("Qwen/Qwen4-35B-A3B-abliterated")),
+              (model) => model !== undefined,
+            )
+
+            expect(loaded).toMatchObject({ name: "Qwen/Qwen4-35B-A3B-abliterated", limit: { context: 1_048_576 } })
+            expect(yield* modelState.get(providerID, Model.ID.make("qwen/qwen3-8b"))).toMatchObject({
+              name: "Qwen3 8B",
+              limit: { context: 32_768 },
+            })
+            expect(yield* modelState.get(providerID, Model.ID.make("qwen/qwen3-8b:2"))).toMatchObject({
+              name: "qwen/qwen3-8b:2",
+              limit: { context: 16_384 },
+            })
+            // Downloaded but not loaded, and the key of a model loaded under another identifier: requests can't name them.
+            expect(yield* modelState.get(providerID, Model.ID.make("openai-community/gpt2"))).toBeUndefined()
+            expect(yield* modelState.get(providerID, Model.ID.make("Qwen/Qwen4-35B-A3B"))).toBeUndefined()
+          }),
+        (server) => Effect.promise(() => server.stop(true)),
+      ),
   )
 
   it.live("offers no variants while model_discovery is off", () =>
@@ -615,7 +683,7 @@ describe("LMStudioPlugin", () => {
             type: "llm",
             key: "running-model",
             display_name: "Running",
-            loaded_instances: [],
+            loaded_instances: [{ config: { context_length: 8192 } }],
             max_context_length: 8192,
           },
         ]
@@ -659,7 +727,15 @@ describe("LMStudioPlugin", () => {
                 path: new URL(request.url).pathname,
               })
               return Response.json({
-                models: [{ type: "llm", key, display_name: key, loaded_instances: [], max_context_length: 8192 }],
+                models: [
+                  {
+                    type: "llm",
+                    key,
+                    display_name: key,
+                    loaded_instances: [{ config: { context_length: 8192 } }],
+                    max_context_length: 8192,
+                  },
+                ],
               })
             },
           })
