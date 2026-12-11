@@ -23,7 +23,7 @@ const backgroundResult = (sessionID: SessionSchema.ID) => ({
     `The subagent is working in the background (sessionID: ${sessionID}). You will receive a <background-result kind="subagent"> message when it goes idle, and again after each later round of work.`,
     "DO NOT sleep, poll, proactively check on its progress, or duplicate this subagent's work.",
     "Work on non-overlapping tasks, or briefly tell the user what you launched and end your response.",
-    "To send it follow-ups or change its instructions while it runs, call subagent again with this sessionID.",
+    "To send it follow-ups or change its instructions while it runs, call subagent again with this sessionID. To stop it, call cancel with this sessionID instead of asking it to stop.",
   ].join("\n"),
 })
 
@@ -54,6 +54,7 @@ export const description = [
   "Keep working on non-overlapping tasks, or briefly tell the user what you launched and end your response. Do not sleep, poll, or proactively check on the child's progress.",
   "New child sessions start with fresh context, so include all relevant context and instructions when you don't pass a sessionID.",
   "Pass the returned sessionID to continue that specific child conversation. A follow-up to a running child joins its current run.",
+  "To stop a running child, call cancel with its sessionID.",
 ].join("\n")
 
 export const Plugin = {

@@ -30,6 +30,7 @@ import { SessionStore } from "@opencode/core/session/store"
 import { SubagentJob } from "@opencode/core/session/subagent-job"
 import { RipgrepBinary } from "@opencode/core/ripgrep/binary"
 import { Shell } from "@opencode/core/shell"
+import { CancelTool } from "@opencode/core/tool/plugin/cancel"
 import { ShellTool } from "@opencode/core/tool/plugin/shell"
 import { SubagentTool } from "@opencode/core/tool/plugin/subagent"
 import { Tool } from "@opencode/core/tool"
@@ -61,6 +62,7 @@ const pluginSupervisor = makeLocationNode({
       const hooks = yield* PluginHooks.Service
       yield* registerToolPlugin(SubagentTool.Plugin, {}, (name, callback) => hooks.register("tool", name, callback))
       yield* registerToolPlugin(ShellTool.Plugin)
+      yield* registerToolPlugin(CancelTool.Plugin)
     }),
   ),
   deps: [
@@ -463,6 +465,102 @@ describe("Code Mode session jobs", () => {
         expect.objectContaining({ content: expect.arrayContaining([expect.objectContaining({ type: "text", text })]) }),
       )
     }),
+  )
+})
+
+/** A command that says it started, then finishes only once released, so a file tells whether it was stopped. */
+const heldCommand = (dir: string) => {
+  const file = (name: string) => path.join(dir, name)
+  const started = file("started")
+  const release = file("release")
+  const finished = file("finished")
+  const exists = (name: string) => Effect.promise(() => Bun.file(name).exists())
+  return {
+    command:
+      process.platform === "win32"
+        ? `Set-Content -LiteralPath '${started}' go; while (!(Test-Path -LiteralPath '${release}')) { Start-Sleep -Milliseconds 25 }; Set-Content -LiteralPath '${finished}' done`
+        : `touch '${started}'; while [ ! -e '${release}' ]; do sleep 0.025; done; touch '${finished}'`,
+    running: exists(started).pipe(
+      Effect.repeat({ until: (exists) => exists, times: 1_000, schedule: Schedule.spaced(20) }),
+    ),
+    // Far longer than a command still running would take to notice.
+    finishesOnceReleased: Effect.gen(function* () {
+      yield* Effect.promise(() => Bun.write(release, "go"))
+      yield* Effect.sleep(1_000)
+      return yield* exists(finished)
+    }),
+  }
+}
+
+// full_codemode is off here, as it is unless opted in.
+describe("cancel tool", () => {
+  const cancel = (h: Effect.Success<ReturnType<typeof harness>>, id: string, sessionID = h.parent.id) =>
+    executeTool(h.registry, {
+      sessionID,
+      ...toolIdentity,
+      call: { type: "tool-call", id: `call-cancel-${id}`, name: CancelTool.name, input: { ids: [id] } },
+    }).pipe(Effect.map((result) => result.output))
+
+  e2e.live(
+    "stops a running subagent and the command it waits on, and nothing reports back",
+    () =>
+      Effect.gen(function* () {
+        const h = yield* harness()
+        const held = heldCommand(h.dir.path)
+        yield* h.llm.serve(
+          script({
+            reviewer: [
+              TestLLM.toolCall("call-shell", "shell", { command: held.command }),
+              TestLLM.text("Review done", "turn-1"),
+            ],
+            build: [TestLLM.text("parent ack", "parent-1")],
+          }),
+        )
+        const childID = outputSessionID((yield* h.call("call-launch")).metadata)
+        expect(yield* held.running).toBe(true)
+        expect((yield* h.sessions.active).has(childID)).toBe(true)
+        const stranger = yield* h.sessions.create({ location: h.location })
+
+        // Only the session that started a subagent can stop it.
+        expect(yield* cancel(h, childID, stranger.id)).toBe(`No running background work with id ${childID}.`)
+        expect((yield* h.sessions.active).has(childID)).toBe(true)
+
+        expect(yield* cancel(h, childID)).toBe(`Cancelled ${childID}.`)
+        expect((yield* h.sessions.active).has(childID)).toBe(false)
+        expect(yield* cancel(h, childID)).toBe(`No running background work with id ${childID}.`)
+
+        expect(yield* held.finishesOnceReleased).toBe(false)
+        expect(yield* deliveredReports(h, h.parent.id)).toEqual([])
+        expect(yield* h.jobs.pendingBackground).toEqual([])
+      }),
+    30_000,
+  )
+
+  e2e.live(
+    "stops a background command",
+    () =>
+      Effect.gen(function* () {
+        const h = yield* harness()
+        const held = heldCommand(h.dir.path)
+        const result = yield* executeTool(h.registry, {
+          sessionID: h.parent.id,
+          ...toolIdentity,
+          call: {
+            type: "tool-call",
+            id: "call-shell",
+            name: ShellTool.name,
+            input: { command: held.command, background: true },
+          },
+        })
+        const shellID = Schema.decodeUnknownSync(Schema.Struct({ shellID: Schema.String }))(result.metadata).shellID
+        expect(yield* held.running).toBe(true)
+
+        expect(yield* cancel(h, shellID)).toBe(`Cancelled ${shellID}.`)
+
+        expect(yield* held.finishesOnceReleased).toBe(false)
+        expect(yield* h.jobs.pendingBackground).toEqual([])
+      }),
+    30_000,
   )
 })
 
