@@ -149,6 +149,8 @@ export const dict = {
 
   "command.session.export": "导出会话",
   "command.session.export.description": "将完整会话记录导出为 JSON",
+  "command.session.exportMarkdown": "将会话导出为 Markdown",
+  "command.session.exportMarkdown.description": "将会话记录导出为 Markdown，思考与工具调用会自动折叠",
 
   "palette.search.placeholder": "搜索文件、命令和会话",
   "palette.search.placeholder.home": "搜索命令和会话",
@@ -303,6 +305,18 @@ export const dict = {
   "toast.session.export.success.description": "已将会话保存到 {{filename}}",
   "toast.session.export.failed.title": "导出会话失败",
   "toast.session.export.failed.description": "导出会话时发生错误",
+  "session.exportMarkdown": "导出为 Markdown",
+  "session.export.markdown.id": "会话 ID：{{id}}",
+  "session.export.markdown.created": "创建时间：{{date}}",
+  "session.export.markdown.updated": "更新时间：{{date}}",
+  "session.export.markdown.user": "用户",
+  "session.export.markdown.assistant": "助手",
+  "session.export.markdown.shell": "Shell",
+  "session.export.markdown.attachment": "附件：{{name}}",
+  "session.export.markdown.thinking": "思考",
+  "session.export.markdown.tools.one": "使用了 {{count}} 个工具",
+  "session.export.markdown.tools.other": "使用了 {{count}} 个工具",
+  "session.export.markdown.error": "错误：{{message}}",
 
   "error.page.title": "出了点问题",
   "error.page.description": "加载应用程序时发生错误。",

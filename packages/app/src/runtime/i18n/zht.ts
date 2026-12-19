@@ -133,6 +133,8 @@ export const dict = {
 
   "command.session.export": "匯出工作階段",
   "command.session.export.description": "將完整的工作階段記錄匯出為 JSON",
+  "command.session.exportMarkdown": "將工作階段匯出為 Markdown",
+  "command.session.exportMarkdown.description": "將工作階段記錄匯出為 Markdown，思考與工具呼叫會自動收合",
 
   "palette.search.placeholder": "搜尋檔案、命令和工作階段",
   "palette.search.placeholder.home": "搜尋命令和工作階段",
@@ -292,6 +294,18 @@ export const dict = {
   "toast.session.export.success.description": "已將工作階段儲存至 {{filename}}",
   "toast.session.export.failed.title": "匯出工作階段失敗",
   "toast.session.export.failed.description": "匯出工作階段時發生錯誤",
+  "session.exportMarkdown": "匯出為 Markdown",
+  "session.export.markdown.id": "工作階段 ID：{{id}}",
+  "session.export.markdown.created": "建立時間：{{date}}",
+  "session.export.markdown.updated": "更新時間：{{date}}",
+  "session.export.markdown.user": "使用者",
+  "session.export.markdown.assistant": "助理",
+  "session.export.markdown.shell": "Shell",
+  "session.export.markdown.attachment": "附件：{{name}}",
+  "session.export.markdown.thinking": "思考",
+  "session.export.markdown.tools.one": "使用了 {{count}} 個工具",
+  "session.export.markdown.tools.other": "使用了 {{count}} 個工具",
+  "session.export.markdown.error": "錯誤：{{message}}",
 
   "error.page.title": "出了點問題",
   "error.page.description": "載入應用程式時發生錯誤。",
