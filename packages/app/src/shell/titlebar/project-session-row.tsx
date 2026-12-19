@@ -225,9 +225,15 @@ export function ProjectSessionRow(props: {
           <SessionCopyMenu server={props.server} session={props.session} />
           <Menu.Item
             disabled={!ctx() || exporter.exporting(exportTarget())}
-            onSelect={() => exporter.export(exportTarget())}
+            onSelect={() => exporter.export(exportTarget(), "json")}
           >
             {language.t("common.export")}…
+          </Menu.Item>
+          <Menu.Item
+            disabled={!ctx() || exporter.exporting(exportTarget())}
+            onSelect={() => exporter.export(exportTarget(), "markdown")}
+          >
+            {language.t("session.exportMarkdown")}…
           </Menu.Item>
           <Menu.Separator />
           <Menu.Item disabled={!ctx()} onSelect={() => dialog.show(() => <DeleteDialog />)}>

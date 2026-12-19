@@ -26,6 +26,7 @@ import {
   type SessionDeleteEvent,
 } from "@/session/delete-machine"
 import { useSessionExporter } from "@/session/commands/export-session"
+import type { SessionExportFormat } from "@/session/commands/export"
 import { useSessionTitleRegenerator } from "@/session/commands/regenerate-title"
 import {
   createSessionHeaderTitleState,
@@ -493,7 +494,8 @@ export function createTimelineController(input: {
     action: {
       regenerateTitle: (id: string) => titleRegenerator.regenerate({ server: server.key, sessionID: id }),
       regeneratingTitle: (id: string) => titleRegenerator.regenerating({ server: server.key, sessionID: id }),
-      export: (id: string) => exporter.export({ server: server.key, sessionID: id }),
+      export: (id: string, format: SessionExportFormat) =>
+        exporter.export({ server: server.key, sessionID: id }, format),
       exporting: (id: string) => exporter.exporting({ server: server.key, sessionID: id }),
       showDelete: (id: string) => dialog.show(() => <DeleteDialog sessionID={id} />),
       navigateParent: () => {

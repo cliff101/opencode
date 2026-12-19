@@ -430,8 +430,14 @@ export function PinnedSessionRow(props: {
       </Menu.Item>
       <Menu.Separator />
       <SessionCopyMenu server={props.item.server} session={props.item.session} />
-      <Menu.Item disabled={exporter.exporting(exportTarget())} onSelect={() => exporter.export(exportTarget())}>
+      <Menu.Item disabled={exporter.exporting(exportTarget())} onSelect={() => exporter.export(exportTarget(), "json")}>
         {language.t("common.export")}…
+      </Menu.Item>
+      <Menu.Item
+        disabled={exporter.exporting(exportTarget())}
+        onSelect={() => exporter.export(exportTarget(), "markdown")}
+      >
+        {language.t("session.exportMarkdown")}…
       </Menu.Item>
       <Show when={props.open}>
         <Menu.Separator />

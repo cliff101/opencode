@@ -25,6 +25,7 @@ import { useSessionTabAvatarState } from "@/shell/layout/project-avatar-state"
 import { sessionTreeIDs } from "@/session/requests/session-request-tree"
 import { pathKey } from "@/workspaces/path-key"
 import { createSessionExporter } from "@/session/commands/export-session"
+import type { SessionExportFormat } from "@/session/commands/export"
 import { useSessionTitleRegenerator } from "@/session/commands/regenerate-title"
 import {
   createSessionDeleteState,
@@ -539,8 +540,8 @@ export function createHomeSessionsController(home: HomeController) {
         titleRegenerator.regenerate({ server, sessionID: session.id, previousTitle: session.title }),
       regeneratingTitle: (server: ServerConnection.Key, session: SessionInfo) =>
         titleRegenerator.regenerating({ server, sessionID: session.id }),
-      export: (server: ServerConnection.Key, session: SessionInfo) =>
-        exporter.export({ server, sessionID: session.id }),
+      export: (server: ServerConnection.Key, session: SessionInfo, format: SessionExportFormat) =>
+        exporter.export({ server, sessionID: session.id }, format),
       exporting: (server: ServerConnection.Key, session: SessionInfo) =>
         exporter.exporting({ server, sessionID: session.id }),
       showDelete: (server: ServerConnection.Key, session: SessionInfo) =>

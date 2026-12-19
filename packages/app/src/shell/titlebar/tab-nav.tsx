@@ -696,10 +696,20 @@ export function TabNavItem(
                 onSelect={() => {
                   const session = props.session
 
-                  if (session) exporter.export({ server: props.server, sessionID: session.id })
+                  if (session) exporter.export({ server: props.server, sessionID: session.id }, "json")
                 }}
               >
                 {language.t("common.export")}…
+              </Menu.Item>
+              <Menu.Item
+                disabled={!props.session || exporter.exporting({ server: props.server, sessionID: props.session.id })}
+                onSelect={() => {
+                  const session = props.session
+
+                  if (session) exporter.export({ server: props.server, sessionID: session.id }, "markdown")
+                }}
+              >
+                {language.t("session.exportMarkdown")}…
               </Menu.Item>
               <Menu.Separator />
               <TabCloseMenuItems

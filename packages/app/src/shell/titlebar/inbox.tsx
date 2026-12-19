@@ -944,9 +944,15 @@ export function InboxSessionMenuItems(props: {
       <SessionCopyMenu server={props.server} session={props.session} />
       <Menu.Item
         disabled={exporter.exporting({ server: props.server, sessionID: props.session.id })}
-        onSelect={() => exporter.export({ server: props.server, sessionID: props.session.id })}
+        onSelect={() => exporter.export({ server: props.server, sessionID: props.session.id }, "json")}
       >
         {language.t("common.export")}…
+      </Menu.Item>
+      <Menu.Item
+        disabled={exporter.exporting({ server: props.server, sessionID: props.session.id })}
+        onSelect={() => exporter.export({ server: props.server, sessionID: props.session.id }, "markdown")}
+      >
+        {language.t("session.exportMarkdown")}…
       </Menu.Item>
     </>
   )

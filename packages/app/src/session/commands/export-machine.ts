@@ -1,9 +1,15 @@
 import type { ServerConnection } from "@/runtime/server/registry"
-import type { SessionExportData } from "./export"
+import type { SessionExportData, SessionExportFormat } from "./export"
 
 export type SessionExportTarget = {
   readonly server: ServerConnection.Key
   readonly sessionID: string
+}
+
+/** One session's export: its attempt, and the format the save writes once the pages are in. */
+export type SessionExportJob = {
+  readonly attempt: number
+  readonly format: SessionExportFormat
 }
 
 /**
@@ -14,12 +20,16 @@ export type SessionExportState =
   | {
       readonly status: "active"
       readonly issued: number
-      readonly exporting: Readonly<Record<string, number>>
+      readonly exporting: Readonly<Record<string, SessionExportJob>>
     }
   | { readonly status: "disposed" }
 
 export type SessionExportEvent =
-  | { readonly type: "export.requested"; readonly target: SessionExportTarget }
+  | {
+      readonly type: "export.requested"
+      readonly target: SessionExportTarget
+      readonly format: SessionExportFormat
+    }
   | {
       readonly type: "export.fetched"
       readonly attempt: number
@@ -47,6 +57,7 @@ export type SessionExportEffect =
       readonly type: "export.save"
       readonly attempt: number
       readonly target: SessionExportTarget
+      readonly format: SessionExportFormat
       readonly data: SessionExportData
     }
   | { readonly type: "export.abort"; readonly attempt: number }
@@ -70,30 +81,38 @@ export function transitionSessionExport(state: SessionExportState, event: Sessio
   if (event.type === "disposed") {
     return {
       state: { status: "disposed" },
-      effects: Object.values(state.exporting).map((attempt) => ({ type: "export.abort", attempt })),
+      effects: Object.values(state.exporting).map((job) => ({ type: "export.abort", attempt: job.attempt })),
     }
   }
 
   const key = sessionExportKey(event.target)
 
   if (event.type === "export.requested") {
-    // Another surface, or a second click, joins the export already running for this session.
+    // Another surface, or a second click, joins the export already running for this session, in its format.
     if (state.exporting[key] !== undefined) return { state, effects: NO_EFFECTS }
     const attempt = state.issued + 1
 
     return {
-      state: { status: "active", issued: attempt, exporting: { ...state.exporting, [key]: attempt } },
+      state: {
+        status: "active",
+        issued: attempt,
+        exporting: { ...state.exporting, [key]: { attempt, format: event.format } },
+      },
       effects: [{ type: "export.fetch", attempt, target: event.target }],
     }
   }
 
-  if (state.exporting[key] !== event.attempt) return { state, effects: NO_EFFECTS }
+  const job = state.exporting[key]
+
+  if (job?.attempt !== event.attempt) return { state, effects: NO_EFFECTS }
 
   // The save dialog may stay open a long time; the export still holds the session until it answers.
   if (event.type === "export.fetched")
     return {
       state,
-      effects: [{ type: "export.save", attempt: event.attempt, target: event.target, data: event.data }],
+      effects: [
+        { type: "export.save", attempt: event.attempt, target: event.target, format: job.format, data: event.data },
+      ],
     }
 
   const next: SessionExportState = {

@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 import type { SessionInfo, SessionMessageInfo } from "@opencode/client/promise"
 import type { ServerApi, ServerRequestOptions } from "@/runtime/server/api"
 import type { Platform } from "@/runtime/platform/platform"
-import { fetchSessionExport, saveSessionExport, sessionExportFilename } from "./export"
+import { fetchSessionExport, saveSessionExport, sessionExportFile, sessionExportFilename } from "./export"
 
 /* oxlint-disable anti-slop/require-safety-comment-for-type-assertion, anti-slop/no-chained-type-assertions -- partial fixtures stand in for API records the export only passes through */
 
@@ -12,11 +12,43 @@ describe("sessionExportFilename", () => {
     [{ id: "ses_123", slug: "my-session-slug" }, "my-session-slug.json"],
     [{ id: "ses_123" }, "ses_123.json"],
   ])("names %o as %s", (session, filename) => {
-    expect(sessionExportFilename(session)).toBe(filename)
+    expect(sessionExportFilename(session, "json")).toBe(filename)
   })
 
   test("shortens long titles to fit the filename limit", () => {
-    expect(sessionExportFilename({ id: "ses_123", title: "a".repeat(300) })).toBe(`${"a".repeat(250)}.json`)
+    expect(sessionExportFilename({ id: "ses_123", title: "a".repeat(300) }, "json")).toBe(`${"a".repeat(250)}.json`)
+  })
+})
+
+describe("sessionExportFile", () => {
+  test("writes pretty JSON, or a Markdown transcript, under the matching extension and type", () => {
+    const info = { id: "ses_1", title: "Fix it", time: { created: 0, updated: 0 } } as SessionInfo
+    const data = { info, messages: [] }
+    // SAFETY: an empty transcript reads only the header's strings, and the date through the locale.
+    const language = { intl: () => "en-US", t: () => "", plural: () => "" } as Parameters<typeof sessionExportFile>[2]
+
+    expect(sessionExportFile(data, "json", language)).toEqual({
+      filename: "fix-it.json",
+      content: [
+        "{",
+        '  "info": {',
+        '    "id": "ses_1",',
+        '    "title": "Fix it",',
+        '    "time": {',
+        '      "created": 0,',
+        '      "updated": 0',
+        "    }",
+        "  },",
+        '  "messages": []',
+        "}",
+      ].join("\n"),
+      type: "application/json",
+    })
+    expect(sessionExportFile(data, "markdown", language)).toMatchObject({
+      filename: "fix-it.md",
+      content: expect.stringMatching(/^# Fix it\n/),
+      type: "text/markdown",
+    })
   })
 })
 
@@ -86,7 +118,7 @@ describe("fetchSessionExport", () => {
 })
 
 describe("saveSessionExport", () => {
-  test.each([true, false])("writes pretty JSON to the native save dialog and returns %p", async (saved) => {
+  test.each([true, false])("writes the file to the native save dialog and returns %p", async (saved) => {
     const writes: string[][] = []
 
     const platform: Pick<Platform, "saveFile"> = {
@@ -97,9 +129,9 @@ describe("saveSessionExport", () => {
       },
     }
 
-    const data = { info: { id: "ses_1" } as SessionInfo, messages: [] }
+    const file = { filename: "session.md", content: "# Session\n", type: "text/markdown" }
 
-    expect(await saveSessionExport("session.json", data, platform)).toBe(saved)
-    expect(writes).toEqual([["session.json", '{\n  "info": {\n    "id": "ses_1"\n  },\n  "messages": []\n}']])
+    expect(await saveSessionExport(file, platform)).toBe(saved)
+    expect(writes).toEqual([["session.md", "# Session\n"]])
   })
 })

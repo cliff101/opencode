@@ -1384,8 +1384,14 @@ export function RecentSessionTab(props: RecentSessionTabProps & { dragging?: boo
       </Show>
       <Menu.Separator />
       <SessionCopyMenu server={server()} session={item().session} />
-      <Menu.Item disabled={exporter.exporting(exportTarget())} onSelect={() => exporter.export(exportTarget())}>
+      <Menu.Item disabled={exporter.exporting(exportTarget())} onSelect={() => exporter.export(exportTarget(), "json")}>
         {language.t("common.export")}…
+      </Menu.Item>
+      <Menu.Item
+        disabled={exporter.exporting(exportTarget())}
+        onSelect={() => exporter.export(exportTarget(), "markdown")}
+      >
+        {language.t("session.exportMarkdown")}…
       </Menu.Item>
       <Menu.Separator />
       <Menu.Item onSelect={props.onArchive}>{language.t("common.archive")}</Menu.Item>

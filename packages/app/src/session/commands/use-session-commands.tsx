@@ -13,6 +13,7 @@ import { formatServerError } from "@/runtime/server/errors"
 import { projectSettingsKey, useSettings } from "@/settings/model"
 import { showToast } from "@/shell/notifications/toast"
 import { useSessionExporter } from "@/session/commands/export-session"
+import type { SessionExportFormat } from "@/session/commands/export"
 import { usePlatform } from "@/runtime/platform/platform"
 import type { SessionModel } from "@/session/model"
 import type { SessionRevert } from "@/session/revert"
@@ -309,10 +310,10 @@ export const useSessionCommands = (actions: SessionCommandContext) => {
   const openDialog = (kind: SessionDialogKind) =>
     dispatchCommands({ type: "dialog.requested", kind, sessionKey: actions.session.identity.sessionKey() })
 
-  const exportSession = () => {
+  const exportSession = (format: SessionExportFormat) => {
     const sessionID = actions.session.identity.params.id
 
-    if (sessionID) exporter.export({ server: server.key, sessionID })
+    if (sessionID) exporter.export({ server: server.key, sessionID }, format)
   }
 
   const copySessionID = async () => {
@@ -597,7 +598,17 @@ export const useSessionCommands = (actions: SessionCommandContext) => {
       disabled:
         !actions.session.identity.params.id ||
         exporter.exporting({ server: server.key, sessionID: actions.session.identity.params.id }),
-      onSelect: exportSession,
+      onSelect: () => exportSession("json"),
+    }),
+    sessionCommand({
+      id: "session.exportMarkdown",
+      title: language.t("command.session.exportMarkdown"),
+      description: language.t("command.session.exportMarkdown.description"),
+      slash: "export-md",
+      disabled:
+        !actions.session.identity.params.id ||
+        exporter.exporting({ server: server.key, sessionID: actions.session.identity.params.id }),
+      onSelect: () => exportSession("markdown"),
     }),
     sessionCommand({
       id: "session.copyID",

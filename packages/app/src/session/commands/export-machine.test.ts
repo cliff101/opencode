@@ -26,12 +26,13 @@ function replay(events: SessionExportEvent[], from: SessionExportState = createS
 }
 
 test("Export from the header menu while /export runs, or a second click on a Home row, fetches and saves once", () => {
+  // The second request joins the running export, which still saves in the format it was asked for first.
   const [first, repeat, fetched, again, saved] = replay([
-    { type: "export.requested", target },
-    { type: "export.requested", target: { ...target } },
+    { type: "export.requested", target, format: "markdown" },
+    { type: "export.requested", target: { ...target }, format: "json" },
     { type: "export.fetched", attempt: 1, target, data: exported },
-    { type: "export.requested", target },
-    { type: "export.saved", attempt: 1, target, filename: "ses_1.json", saved: true },
+    { type: "export.requested", target, format: "markdown" },
+    { type: "export.saved", attempt: 1, target, filename: "ses_1.md", saved: true },
   ])
 
   expect(first?.effects).toEqual([{ type: "export.fetch", attempt: 1, target }])
@@ -39,18 +40,22 @@ test("Export from the header menu while /export runs, or a second click on a Hom
   expect(repeat?.effects).toEqual([])
   // The save dialog may stay open a long time; the export still holds the session until it answers.
   expect(fetched?.state).toBe(first!.state)
-  expect(fetched?.effects).toEqual([{ type: "export.save", attempt: 1, target, data: exported }])
+  expect(fetched?.effects).toEqual([{ type: "export.save", attempt: 1, target, format: "markdown", data: exported }])
   expect(selectSessionExporting(fetched!.state, target)).toBe(true)
   expect(again?.effects).toEqual([])
-  expect(saved?.effects).toEqual([{ type: "toast.exported", filename: "ses_1.json" }])
+  expect(saved?.effects).toEqual([{ type: "toast.exported", filename: "ses_1.md" }])
   expect(selectSessionExporting(saved!.state, target)).toBe(false)
 })
 
 test("another session, or the same session on another server, exports alongside", () => {
   const [, otherSession, otherServer] = replay([
-    { type: "export.requested", target },
-    { type: "export.requested", target: { server, sessionID: "ses_2" } },
-    { type: "export.requested", target: { server: ServerConnection.Key.make("srv_2"), sessionID: "ses_1" } },
+    { type: "export.requested", target, format: "json" },
+    { type: "export.requested", target: { server, sessionID: "ses_2" }, format: "json" },
+    {
+      type: "export.requested",
+      target: { server: ServerConnection.Key.make("srv_2"), sessionID: "ses_1" },
+      format: "json",
+    },
   ])
 
   expect(otherSession?.effects).toEqual([{ type: "export.fetch", attempt: 2, target: { server, sessionID: "ses_2" } }])
@@ -59,15 +64,15 @@ test("another session, or the same session on another server, exports alongside"
 
 test("a cancelled save is quiet, a failure toasts, and a stale result is dropped", () => {
   const [, , cancelled] = replay([
-    { type: "export.requested", target },
+    { type: "export.requested", target, format: "json" },
     { type: "export.fetched", attempt: 1, target, data: exported },
     { type: "export.saved", attempt: 1, target, filename: "ses_1.json", saved: false },
   ])
 
   const [, failed, retried, stale] = replay([
-    { type: "export.requested", target },
+    { type: "export.requested", target, format: "json" },
     { type: "export.failed", attempt: 1, target, message: "timed out" },
-    { type: "export.requested", target },
+    { type: "export.requested", target, format: "json" },
     { type: "export.fetched", attempt: 1, target, data: exported },
   ])
 
@@ -81,8 +86,8 @@ test("a cancelled save is quiet, a failure toasts, and a stale result is dropped
 
 test("leaving the screen aborts the fetches still paging, and no save dialog or toast follows", () => {
   const [, , disposed, lateFetch, lateFailure] = replay([
-    { type: "export.requested", target },
-    { type: "export.requested", target: { server, sessionID: "ses_2" } },
+    { type: "export.requested", target, format: "json" },
+    { type: "export.requested", target: { server, sessionID: "ses_2" }, format: "json" },
     { type: "disposed" },
     { type: "export.fetched", attempt: 1, target, data: exported },
     { type: "export.failed", attempt: 2, target: { server, sessionID: "ses_2" }, message: "aborted" },

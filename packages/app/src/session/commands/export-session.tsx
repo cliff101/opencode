@@ -4,7 +4,7 @@ import { useLanguage } from "@/runtime/i18n/language"
 import { usePlatform } from "@/runtime/platform/platform"
 import { useGlobal } from "@/runtime/server/runtime"
 import { showToast } from "@/shell/notifications/toast"
-import { fetchSessionExport, saveSessionExport, sessionExportFilename } from "./export"
+import { fetchSessionExport, saveSessionExport, sessionExportFile, type SessionExportFormat } from "./export"
 import {
   createSessionExportState,
   selectSessionExporting,
@@ -65,9 +65,12 @@ export function createSessionExporter() {
     }
 
     if (effect.type === "export.save") {
-      const filename = sessionExportFilename(effect.data.info)
-      void Promise.try(() => saveSessionExport(filename, effect.data, platform)).then(
-        (saved) => dispatch({ type: "export.saved", attempt: effect.attempt, target: effect.target, filename, saved }),
+      void Promise.try(async () => {
+        const file = sessionExportFile(effect.data, effect.format, language)
+
+        return { filename: file.filename, saved: await saveSessionExport(file, platform) }
+      }).then(
+        (result) => dispatch({ type: "export.saved", attempt: effect.attempt, target: effect.target, ...result }),
         failed(effect.attempt, effect.target),
       )
 
@@ -95,7 +98,8 @@ export function createSessionExporter() {
   onCleanup(() => dispatch({ type: "disposed" }))
 
   return {
-    export: (target: SessionExportTarget) => dispatch({ type: "export.requested", target }),
+    export: (target: SessionExportTarget, format: SessionExportFormat) =>
+      dispatch({ type: "export.requested", target, format }),
     exporting: (target: SessionExportTarget) => selectSessionExporting(exportState(), target),
   }
 }

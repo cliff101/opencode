@@ -1,10 +1,20 @@
 import type { SessionInfo, SessionMessageInfo } from "@opencode/client/promise"
 import type { ServerApi } from "@/runtime/server/api"
 import type { Platform } from "@/runtime/platform/platform"
+import { sessionMarkdown } from "./export-markdown"
 
 export type SessionExportData = {
   info: SessionInfo
   messages: SessionMessageInfo[]
+}
+
+/** JSON keeps every record for re-import and tools; Markdown is a transcript for people to read. */
+export type SessionExportFormat = "json" | "markdown"
+
+export type SessionExportFile = {
+  filename: string
+  content: string
+  type: string
 }
 
 /** Bounds each request rather than the whole export, so a long history with large media still exports. */
@@ -49,7 +59,10 @@ export async function fetchSessionExport(input: {
   }
 }
 
-export function sessionExportFilename(session: { id: string; title?: string; slug?: string }) {
+export function sessionExportFilename(
+  session: { id: string; title?: string; slug?: string },
+  format: SessionExportFormat,
+) {
   const name = session.title || session.slug || session.id
 
   const clean = name
@@ -58,32 +71,39 @@ export function sessionExportFilename(session: { id: string; title?: string; slu
     .slice(0, 250)
     .replace(/^-+|-+$/g, "")
 
-  return `${clean || session.id}.json`
+  return `${clean || session.id}.${format === "markdown" ? "md" : "json"}`
 }
 
-export function downloadSessionExport(filename: string, data: SessionExportData) {
-  const json = JSON.stringify(data, null, 2)
-  const blob = new Blob([json], { type: "application/json" })
+export function sessionExportFile(
+  data: SessionExportData,
+  format: SessionExportFormat,
+  language: Parameters<typeof sessionMarkdown>[1],
+): SessionExportFile {
+  const filename = sessionExportFilename(data.info, format)
+
+  if (format === "markdown") return { filename, content: sessionMarkdown(data, language), type: "text/markdown" }
+
+  return { filename, content: JSON.stringify(data, null, 2), type: "application/json" }
+}
+
+export function downloadSessionExport(file: SessionExportFile) {
+  const blob = new Blob([file.content], { type: file.type })
   const url = URL.createObjectURL(blob)
   const a = document.createElement("a")
   a.href = url
-  a.download = filename
+  a.download = file.filename
   document.body.appendChild(a)
   a.click()
   document.body.removeChild(a)
   URL.revokeObjectURL(url)
 }
 
-export async function saveSessionExport(
-  filename: string,
-  data: SessionExportData,
-  platform: Pick<Platform, "saveFile">,
-) {
+export async function saveSessionExport(file: SessionExportFile, platform: Pick<Platform, "saveFile">) {
   if (!platform.saveFile) {
-    downloadSessionExport(filename, data)
+    downloadSessionExport(file)
 
     return true
   }
 
-  return platform.saveFile({ defaultPath: filename }, JSON.stringify(data, null, 2))
+  return platform.saveFile({ defaultPath: file.filename }, file.content)
 }

@@ -794,8 +794,17 @@ function MessageTimelineView(
                         >
                           {language.t("common.regenerateTitle")}
                         </Menu.Item>
-                        <Menu.Item disabled={props.action.exporting(id)} onSelect={() => props.action.export(id)}>
+                        <Menu.Item
+                          disabled={props.action.exporting(id)}
+                          onSelect={() => props.action.export(id, "json")}
+                        >
                           {language.t("common.export")}…
+                        </Menu.Item>
+                        <Menu.Item
+                          disabled={props.action.exporting(id)}
+                          onSelect={() => props.action.export(id, "markdown")}
+                        >
+                          {language.t("session.exportMarkdown")}…
                         </Menu.Item>
                         <Menu.Separator />
                         <Menu.Item onSelect={() => props.action.showDelete(id)}>

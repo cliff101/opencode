@@ -30,6 +30,7 @@ import { SessionTabAvatarView } from "@/shell/layout/session-tab-avatar"
 import { showToast } from "@/shell/notifications/toast"
 import { sessionLabel } from "@/session/title"
 import { SessionCopyMenu } from "@/session/session-copy-menu"
+import type { SessionExportFormat } from "@/session/commands/export"
 import { SessionReadMenuItem } from "@/session/session-read-menu-item"
 import { shouldOpenSessionInBackground } from "./open"
 import { createAltHold } from "./alt-hold"
@@ -113,7 +114,7 @@ export type HomeSessionsViewProps = {
   ) => Promise<boolean>
   onRegenerateSessionTitle: (server: ServerConnection.Key, session: SessionInfo) => void
   isRegeneratingSessionTitle: (server: ServerConnection.Key, session: SessionInfo) => boolean
-  onExportSession: (server: ServerConnection.Key, session: SessionInfo) => void
+  onExportSession: (server: ServerConnection.Key, session: SessionInfo, format: SessionExportFormat) => void
   isExportingSession: (server: ServerConnection.Key, session: SessionInfo) => boolean
   onDeleteSession: (server: ServerConnection.Key, session: SessionInfo) => void
   onSetHoverTarget: (element: HTMLElement) => void
@@ -940,9 +941,15 @@ function HomeSessionRow(
             <SessionCopyMenu server={props.server} session={props.record.session} />
             <Menu.Item
               disabled={props.isExportingSession(props.server, props.record.session)}
-              onSelect={() => props.onExportSession(props.server, props.record.session)}
+              onSelect={() => props.onExportSession(props.server, props.record.session, "json")}
             >
               {props.language.t("common.export")}…
+            </Menu.Item>
+            <Menu.Item
+              disabled={props.isExportingSession(props.server, props.record.session)}
+              onSelect={() => props.onExportSession(props.server, props.record.session, "markdown")}
+            >
+              {props.language.t("session.exportMarkdown")}…
             </Menu.Item>
             <Menu.Separator />
             <Menu.Item onSelect={() => props.onDeleteSession(props.server, props.record.session)}>
