@@ -77,23 +77,19 @@ export const Plugin = define({
     const skills = path.join(global.config, "skills")
     const lock = lockFor(directory)
 
-    yield* lock
-      .withPermit(
-        Effect.gen(function* () {
-          yield* Effect.forEach(
-            [
-              path.join(directory, "memory"),
-              path.join(directory, "memory", "projects"),
-              path.join(directory, "docs"),
-              path.join(directory, "scripts"),
-              skills,
-            ],
-            (target) => fs.ensureDir(target),
-            { discard: true },
-          )
-        }),
-      )
-      .pipe(Effect.catchCause((cause) => Effect.logWarning("failed to prepare files workspace folders", { cause })))
+    // Never take the maintenance lock here: maintenance holds it while its prompt waits for the home folder's plugins
+    // to load, this one included, so waiting for it would keep every later location from loading.
+    yield* Effect.forEach(
+      [
+        path.join(directory, "memory"),
+        path.join(directory, "memory", "projects"),
+        path.join(directory, "docs"),
+        path.join(directory, "scripts"),
+        skills,
+      ],
+      (target) => fs.ensureDir(target),
+      { discard: true },
+    ).pipe(Effect.catchCause((cause) => Effect.logWarning("failed to prepare files workspace folders", { cause })))
 
     yield* ctx.reference.transform((editor) => {
       editor.add(

@@ -9,11 +9,18 @@ import { Flag } from "@opencode/core/flag"
 import { Instance } from "@opencode/core/instance"
 import { InstructionDiscovery } from "@opencode/core/instruction-discovery"
 import { Location } from "@opencode/core/location"
+import { KV } from "@opencode/core/kv"
 import { LocationServiceMap } from "@opencode/core/location-services"
 import { Plugin } from "@opencode/core/plugin"
+import { HomeMemoryPlugin } from "@opencode/core/plugin/home-memory"
+import { PluginHost } from "@opencode/core/plugin/host"
 import { SdkPlugins } from "@opencode/core/plugin/sdk"
 import { Reference } from "@opencode/core/reference"
 import { AbsolutePath } from "@opencode/core/schema"
+import { Session } from "@opencode/core/session"
+import { SessionExecution } from "@opencode/core/session/execution"
+import { SessionMessage } from "@opencode/core/session/message"
+import { SessionInboxTable, SessionMessageTable } from "@opencode/core/session/sql"
 import { makeGlobalNode } from "@opencode/util/effect/app-node"
 import { LayerNode } from "@opencode/util/effect/layer-node"
 import { Global } from "@opencode/util/global"
@@ -77,8 +84,21 @@ const instances = makeGlobalNode({
 
 const it = testEffect(
   AppNodeBuilder.build(
-    LayerNode.group([Global.node, Database.node, Bus.node, SdkPlugins.node, LocationServiceMap.node]),
-    [Global.node.replace(tempGlobalLayer), offlineModels, LocationServiceMap.node.replace(instances)],
+    LayerNode.group([
+      Global.node,
+      Database.node,
+      Bus.node,
+      KV.node,
+      SdkPlugins.node,
+      LocationServiceMap.node,
+      Session.node,
+    ]),
+    [
+      Global.node.replace(tempGlobalLayer),
+      offlineModels,
+      SessionExecution.node.replace(SessionExecution.noopLayer),
+      LocationServiceMap.node.replace(instances),
+    ],
   ),
 )
 
@@ -157,6 +177,42 @@ describe("HomeMemoryPlugin", () => {
         (content) => content?.includes("answer in Chinese") === true,
       )
       expect(updated).toBe("- [Replies](replies.md) — answer in Chinese\n")
+    }).pipe(Effect.provideService(Flag.Overrides, undefined)),
+  )
+
+  it.live("keeps loading new projects while the daily maintenance waits for the home folder to load", () =>
+    Effect.gen(function* () {
+      const { db } = yield* Database.Service
+      const sessions = yield* Session.Service
+      const first = yield* tmpdirScoped()
+      const talked = yield* sessions.create({ location: { directory: AbsolutePath.make(first.path) }, title: "Talked" })
+      yield* db
+        .insert(SessionMessageTable)
+        .values({
+          id: SessionMessage.ID.create(),
+          session_id: talked.id,
+          type: "user",
+          seq: 1_000,
+          time_created: 1,
+          data: { text: "Remember this", time: { created: 1 } },
+        })
+        .run()
+      yield* PluginHost.storage(yield* KV.Service, HomeMemoryPlugin.Plugin.id).set("state/global", { last: 0 })
+
+      // Loading the first project starts the maintenance, whose prompt waits until the home folder has loaded too.
+      yield* references(first.path)
+      const maintenance = yield* eventually(
+        sessions.list().pipe(Effect.map((page) => page.data.find((session) => session.title === "Memory maintenance"))),
+        (session) => session !== undefined,
+      )
+
+      // One running server keeps loading every project added after that, not only the first.
+      const second = yield* tmpdirScoped()
+      expect((yield* references(second.path)).list.map((reference) => reference.name)).toContain("files")
+      const third = yield* tmpdirScoped()
+      expect((yield* references(third.path)).list.map((reference) => reference.name)).toContain("files")
+      const queued = yield* eventually(db.select().from(SessionInboxTable).all(), (rows) => rows.length > 0)
+      expect(queued.map((row) => row.session_id)).toEqual([maintenance!.id])
     }).pipe(Effect.provideService(Flag.Overrides, undefined)),
   )
 
